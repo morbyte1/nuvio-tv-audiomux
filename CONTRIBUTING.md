@@ -1,40 +1,20 @@
-# Contributing to Nuvio Arc
+# Contribuindo com o AudioMux TV
 
-Thanks for wanting to help. Nuvio Arc is my hobby fork of [NuvioTV](https://github.com/NuvioMedia/NuvioTV), a test bench
-for new ideas, and it's a one-person project. That shapes how contributions work here.
+Este repositório (`morbyte1/nuvio-tv-audiomux`) é um fork pessoal de [Nuvio Arc](https://github.com/ysosrs123/NuvioTV-Fork) (baseado em [NuvioTV](https://github.com/NuvioMedia/NuvioTV)), focado na integração dedicada com o servidor [`nuvio-audiomux`](https://github.com/morbyte1/nuvio-audiomux) para Android/Google TV (TCL 43S5K).
 
-## Bugs and ideas
+## Onde reportar problemas
 
-Use this repo's [Issues](https://github.com/ysosrs123/NuvioTV-Fork/issues) and pick **Bug report** or **Idea**. I read
-every issue, but it's a hobby, so I can't promise a reply or a fix.
+- **Bugs do AudioMux TV:** abra uma issue neste repositório (`morbyte1/nuvio-tv-audiomux`) informando a versão do app (`Configurações > Sobre`), o modelo da TV, se estava em LAN ou Tailscale e, se possível, logs do servidor `nuvio-audiomux` / `adb logcat`.
+- **Não reporte problemas deste fork** no GitHub ou Discord oficiais do NuvioTV nem no repositório do Nuvio Arc.
 
-For a bug, the most useful things are your box, the Nuvio Arc version (Settings > About), what you were playing and the
-source type, and what happened. For playback problems, a photo of Settings > Advanced > **Source & hardware** taken right
-after it happened helps a lot.
+## Convenções para mudanças
 
-Please don't report problems from Nuvio Arc to the official Nuvio GitHub or Discord. They can't help with changes they
-didn't make.
+1. Leia [`AGENTS.md`](AGENTS.md), [`GEMINI.md`](GEMINI.md) e as regras em [`.agents/rules/`](.agents/rules/).
+2. Para mudanças médias/grandes, siga o fluxo [`/idea`](.agents/skills/idea/SKILL.md) → [`/task-plan`](.agents/skills/task-plan/SKILL.md) → [`/task-run`](.agents/skills/task-run/SKILL.md).
+3. Mantenha toda lógica nova isolada em `app/src/main/java/com/nuvio/tv/audiomux/` e minimize edições em arquivos do upstream.
+4. Preserve o design system oficial do Nuvio Arc (`androidx.tv.material3`, `NuvioTheme`, `nuvioGlass` / `arcSurface`).
+5. Nunca commite keystores, senhas, `.env*` ou `local.properties`.
 
-## Pull requests
+## Licença
 
-Small pull requests are welcome:
-
-- bug fixes, with a short note on how to reproduce the bug and how you tested the fix
-- translation fixes
-
-For anything bigger, a new feature or a change to how something looks or works, please open an **Idea** issue first so
-we can talk about it before you put the time in.
-
-A few things to know:
-
-- Review can take a while, and not every pull request will be merged.
-- Keep each pull request to one change, and include before and after screenshots for anything you can see.
-- If your change would suit every Nuvio user, it's probably better sent to the
-  [official app](https://github.com/NuvioMedia/NuvioTV) instead, so everyone gets it.
-- Nuvio Arc follows the official app closely and merges its releases regularly, so changes to shared code may need
-  updating later.
-
-## Licence
-
-Nuvio Arc is GPL-3.0 like NuvioTV. By sending a pull request you agree that your change is released under the same
-licence.
+GPL-3.0, seguindo o [NuvioTV](https://github.com/NuvioMedia/NuvioTV) e o [Nuvio Arc](https://github.com/ysosrs123/NuvioTV-Fork). Veja [`LICENSE`](LICENSE).
