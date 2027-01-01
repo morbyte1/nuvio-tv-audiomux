@@ -97,45 +97,40 @@ jobs:
       - name: Preparar recursos do runner (RAM/swap) e limites JVM
         run: |
           echo "=== Recursos antes ==="
-          nproc
+          cpus="$(nproc)"
+          total_mem_mb="$(free -m | awk '/^Mem:/ {print $2}')"
+          echo "CPUs: ${cpus} | RAM total: ${total_mem_mb} MB"
           free -h
           swapon --show || true
           df -h / /mnt 2>/dev/null || df -h /
 
-          swap_created=""
-          mnt_avail_mb="$(df -Pm /mnt 2>/dev/null | awk 'NR==2 {print $4}' || echo 0)"
-          root_avail_mb="$(df -Pm / | awk 'NR==2 {print $4}' || echo 0)"
-          root_dev="$(df -P / | awk 'NR==2 {print $1}')"
-          mnt_dev="$(df -P /mnt 2>/dev/null | awk 'NR==2 {print $1}' || echo "")"
-
-          if [[ -n "${mnt_dev}" && "${mnt_dev}" != "${root_dev}" && "${mnt_avail_mb:-0}" -gt 10240 ]]; then
-            echo "Criando swap extra de 6 GB em /mnt/swapfile-audiomux..."
-            if sudo fallocate -l 6G /mnt/swapfile-audiomux && sudo chmod 600 /mnt/swapfile-audiomux && sudo mkswap /mnt/swapfile-audiomux && sudo swapon /mnt/swapfile-audiomux; then
-              swap_created="yes"
+          if [[ "${total_mem_mb:-0}" -ge 12000 ]]; then
+            # Runner publico (4 vCPUs / 16 GB RAM): 6 GB Gradle + 6 GB Kotlin daemon na RAM fisica, sem swap.
+            sed -i -E '/^[[:space:]]*(org\.gradle\.jvmargs|kotlin\.daemon\.jvmargs|kotlin\.compiler\.execution\.strategy|kotlin\.incremental|org\.gradle\.parallel|org\.gradle\.caching)[[:space:]]*=/d' gradle.properties
+            {
+              echo "org.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=1024m -XX:+UseParallelGC -Dfile.encoding=UTF-8"
+              echo "kotlin.daemon.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=1024m -XX:+UseParallelGC"
+              echo "kotlin.incremental=false"
+              echo "org.gradle.parallel=true"
+              echo "org.gradle.caching=true"
+            } >> gradle.properties
+            echo "GRADLE_WORKERS=${cpus}" >> "${GITHUB_ENV}"
+          else
+            # Fallback para runner menor (2 vCPUs / 7.7 GB RAM): processo unico 6 GB + swap extra.
+            root_avail_mb="$(df -Pm / | awk 'NR==2 {print $4}' || echo 0)"
+            if [[ "${root_avail_mb:-0}" -gt 10240 ]]; then
+              sudo fallocate -l 4G /swapfile-audiomux && sudo chmod 600 /swapfile-audiomux && sudo mkswap /swapfile-audiomux && sudo swapon /swapfile-audiomux || true
             fi
+            sed -i -E '/^[[:space:]]*(org\.gradle\.jvmargs|kotlin\.daemon\.jvmargs|kotlin\.compiler\.execution\.strategy|kotlin\.incremental|org\.gradle\.parallel|org\.gradle\.caching)[[:space:]]*=/d' gradle.properties
+            {
+              echo "org.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=1024m -XX:+UseParallelGC -Dfile.encoding=UTF-8"
+              echo "kotlin.compiler.execution.strategy=in-process"
+              echo "kotlin.incremental=false"
+              echo "org.gradle.parallel=false"
+              echo "org.gradle.caching=true"
+            } >> gradle.properties
+            echo "GRADLE_WORKERS=2" >> "${GITHUB_ENV}"
           fi
-          if [[ -z "${swap_created}" && "${root_avail_mb:-0}" -gt 10240 ]]; then
-            echo "Criando swap extra de 4 GB em /swapfile-audiomux..."
-            if sudo fallocate -l 4G /swapfile-audiomux && sudo chmod 600 /swapfile-audiomux && sudo mkswap /swapfile-audiomux && sudo swapon /swapfile-audiomux; then
-              swap_created="yes"
-            fi
-          fi
-          if [[ -z "${swap_created}" ]]; then
-            echo "::warning::Nao foi possivel criar swap extra; seguindo com o swap padrao do runner."
-          fi
-
-          # Divide RAM entre Gradle/R8 (3 GB) e Kotlin daemon (3.5 GB) para caber nos 7.7 GB
-          # fisicos do runner sem entrar em swap thrashing (in-process com 6 GB pagina em disco).
-          # autoshutdownIdleSeconds=30 libera o Kotlin daemon antes do R8 comecar.
-          # Alteracao somente no runner efemero, sem tocar no gradle.properties versionado.
-          sed -i -E '/^[[:space:]]*(org\.gradle\.jvmargs|kotlin\.daemon\.jvmargs|kotlin\.compiler\.execution\.strategy|kotlin\.incremental|org\.gradle\.parallel|org\.gradle\.caching)[[:space:]]*=/d' gradle.properties
-          {
-            echo "org.gradle.jvmargs=-Xmx3072m -XX:MaxMetaspaceSize=512m -XX:+UseParallelGC -Dfile.encoding=UTF-8"
-            echo "kotlin.daemon.jvmargs=-Xmx3584m -XX:MaxMetaspaceSize=512m -XX:+UseParallelGC"
-            echo "kotlin.incremental=false"
-            echo "org.gradle.parallel=false"
-            echo "org.gradle.caching=true"
-          } >> gradle.properties
 
           echo "=== Recursos depois ==="
           free -h
@@ -148,7 +143,7 @@ jobs:
           else
             task=":app:assembleFullRelease"
           fi
-          gradle_args=("${task}" "--no-daemon" "--max-workers=2" "-Dkotlin.daemon.options.autoshutdownIdleSeconds=30" "--console=plain" "--stacktrace")
+          gradle_args=("${task}" "--no-daemon" "--max-workers=${GRADLE_WORKERS:-4}" "-Dkotlin.daemon.options.autoshutdownIdleSeconds=30" "--console=plain" "--stacktrace")
           if [[ "${INCLUDE_USENET}" != "true" ]]; then
             gradle_args+=("-ParcBuiltInUsenet=false")
           fi
