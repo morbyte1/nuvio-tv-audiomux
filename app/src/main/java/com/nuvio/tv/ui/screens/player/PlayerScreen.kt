@@ -112,6 +112,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.RestartAlt
@@ -130,6 +131,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -1978,7 +1980,7 @@ fun PlayerScreen(
                     }
                 } else {
                     isAutoSyncRunning = true
-                    viewModel.onEvent(PlayerEvent.OnHideControls)
+                    viewModel.hideControls()
                     audioMuxScope.launch {
                         com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.showHudNotice(
                             "Iniciando sincronização automática",
@@ -2025,7 +2027,8 @@ fun PlayerScreen(
         if (showNextSourceConfirm) {
             LaunchedEffect(Unit) {
                 while (true) {
-                    viewModel.onEvent(PlayerEvent.OnResetHideTimer)
+                    viewModel.scheduleHideControls()
+                    viewModel.onUserInteraction()
                     kotlinx.coroutines.delay(1_000L)
                 }
             }

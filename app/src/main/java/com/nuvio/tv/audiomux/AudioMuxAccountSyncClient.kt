@@ -56,7 +56,7 @@ data class AudioMuxAccountSnapshot(
 )
 
 /**
- * Cliente HTTP para `/api/tv/v1/account-sync/*` no servidor nuvio-audiomux.
+ * Cliente HTTP para `/api/tv/v1/account-sync/...` no servidor nuvio-audiomux.
  * Sincroniza perfis, hash PBKDF2 de PIN (nunca texto claro), biblioteca e progresso
  * entre a TV e a página móvel `<serverUrl>/conta` sem depender de SimKL, MDBList ou Trakt.
  */

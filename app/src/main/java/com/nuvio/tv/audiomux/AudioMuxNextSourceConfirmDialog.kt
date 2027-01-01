@@ -9,7 +9,7 @@ import androidx.compose.ui.focus.focusRequester
 import com.nuvio.tv.ui.components.NuvioDialog
 import com.nuvio.tv.ui.screens.settings.SettingsDialogActionButton
 import com.nuvio.tv.ui.screens.settings.SettingsDialogActionRow
-import com.nuvio.tv.ui.screens.settings.requestFocusAfterFrames
+import com.nuvio.tv.ui.screens.detail.requestFocusAfterFrames
 
 /**
  * Confirmação leve para o botão "Próxima fonte" na barra do player,
