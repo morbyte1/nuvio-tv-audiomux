@@ -460,7 +460,8 @@ internal class PlayerMediaSourceFactory(
                 context,
                 PlayerPlaybackNetworking.createHttpDataSourceFactory(
                     sanitizedHeaders,
-                    useLongReadTimeout = isLoopbackUrl(url),
+                    useLongReadTimeout = isLoopbackUrl(url) ||
+                        com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.isAudioMuxStreamUrl(url),
                     slowStart = slowStart
                 )
             )
@@ -2028,6 +2029,8 @@ private class PlayerLoadErrorHandlingPolicy : DefaultLoadErrorHandlingPolicy(6) 
     // the loader thread and getMinimumLoadableRetryCount on the playback thread. 0L = idle.
     private val rateLimitLastHitMs = java.util.concurrent.atomic.AtomicLong(0L)
     private val rateLimitStreakStartMs = java.util.concurrent.atomic.AtomicLong(0L)
+    @Volatile
+    private var lastRateLimitWasAudioMuxHls: Boolean = false
     private val refusedLink = RefusedLinkRetry()
 
     private companion object {
@@ -2136,6 +2139,7 @@ private class PlayerLoadErrorHandlingPolicy : DefaultLoadErrorHandlingPolicy(6) 
             val requestUrl = loadErrorInfo.loadEventInfo.uri.toString()
             val isAudioMuxHls503 = httpException.responseCode == 503 &&
                 com.nuvio.tv.audiomux.AudioMuxLoadErrorHandlingPolicy.isAudioMuxHlsUrl(requestUrl)
+            lastRateLimitWasAudioMuxHls = isAudioMuxHls503
             val now = android.os.SystemClock.elapsedRealtime()
             val last = rateLimitLastHitMs.getAndSet(now)
             if (last == 0L || now - last > RATE_LIMIT_STREAK_QUIET_RESET_MS) {
@@ -2204,8 +2208,17 @@ private class PlayerLoadErrorHandlingPolicy : DefaultLoadErrorHandlingPolicy(6) 
         val last = rateLimitLastHitMs.get()
         if (last != 0L) {
             val now = android.os.SystemClock.elapsedRealtime()
+            val activeCeilingMs = if (lastRateLimitWasAudioMuxHls) {
+                if (!com.nuvio.tv.core.player.PlayerSessionTracker.firstFrameShown) {
+                    com.nuvio.tv.audiomux.AudioMuxLoadErrorHandlingPolicy.DEFAULT_START_CEILING_MS
+                } else {
+                    com.nuvio.tv.audiomux.AudioMuxLoadErrorHandlingPolicy.DEFAULT_PLAYING_CEILING_MS
+                }
+            } else {
+                rateLimitCeilingMs()
+            }
             if (now - last <= RATE_LIMIT_STREAK_QUIET_RESET_MS &&
-                now - rateLimitStreakStartMs.get() <= rateLimitCeilingMs()
+                now - rateLimitStreakStartMs.get() <= activeCeilingMs
             ) {
                 // Active throttle streak within budget: never fatal on the retry count.
                 // getRetryDelayMsFor owns the give-up (ceiling -> C.TIME_UNSET).

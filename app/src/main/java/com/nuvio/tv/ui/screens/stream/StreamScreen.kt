@@ -1145,11 +1145,21 @@ private fun RightStreamSection(
     val audioMuxStreamsVm: com.nuvio.tv.audiomux.AudioMuxStreamsViewModel = hiltViewModel()
     val audioMuxConfig by audioMuxStreamsVm.config.collectAsState(initial = com.nuvio.tv.audiomux.AudioMuxConfig())
     if (audioMuxConfig.isConfigured) {
+        val panelShape = RoundedCornerShape(NuvioTheme.radii.xl)
         Box(
             modifier = modifier
                 .padding(top = NuvioTheme.spacing.xxxl, end = NuvioTheme.spacing.xxxl, bottom = NuvioTheme.spacing.xxxl)
-                .clip(RoundedCornerShape(NuvioTheme.radii.xl))
-                .background(NuvioTheme.colors.BackgroundCard.copy(alpha = 0.72f))
+                .then(
+                    if (LocalV2Appearance.current != null) {
+                        Modifier.nuvioGlass(GlassRole.PANEL, shape = panelShape, stoneCard = true)
+                    } else if (arcLook() != ArcLook.STANDARD) {
+                        Modifier.arcSurface(SurfaceKind.PANEL, panelShape, NuvioTheme.colors.BackgroundCard)
+                    } else {
+                        Modifier
+                            .clip(panelShape)
+                            .background(NuvioTheme.colors.BackgroundCard.copy(alpha = 0.78f))
+                    }
+                )
         ) {
             com.nuvio.tv.audiomux.AudioMuxStreamsPanel(
                 rawStreams = streams,

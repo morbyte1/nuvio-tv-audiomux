@@ -174,8 +174,8 @@ private fun ContentDiscoveryHub(
                 title = stringResource(if (sources != null) R.string.settings_group_where else R.string.settings_content_discovery_section_sources)
             ) {
                 SettingsActionRow(
-                    title = stringResource(R.string.addon_title),
-                    subtitle = stringResource(R.string.settings_content_discovery_addons_list_subtitle),
+                    title = "Servidor AudioMux",
+                    subtitle = "Configurar endereço LAN/Tailscale, clientId e diagnóstico",
                     onClick = onNavigateToAddons,
                     leadingIcon = Icons.Default.Extension,
                     modifier = Modifier.initialFocus(ContentDiscoveryRow.ADDONS)

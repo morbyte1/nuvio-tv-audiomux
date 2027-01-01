@@ -1,5 +1,6 @@
 package com.nuvio.tv.audiomux
 
+import android.os.SystemClock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -7,14 +8,22 @@ import java.net.URI
 
 /**
  * Ponte leve (sem acoplar construtores do PlayerRuntimeController) para comunicar
- * estado de reprodução do AudioMux (503, 404, 410, 502, offline) até a UI do player.
+ * estado de reprodução do AudioMux (progresso real do backend, 503, 404, 410, 502, offline)
+ * até a UI do player.
  */
 object AudioMuxPlaybackBridge {
 
     private val healthClient = AudioMuxHealthClient()
+    private val statusClient = AudioMuxStatusClient()
 
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
+
+    private val _statusStage = MutableStateFlow<String?>(null)
+    val statusStage: StateFlow<String?> = _statusStage.asStateFlow()
+
+    @Volatile
+    private var lastBackendStatusAtMs: Long = 0L
 
     @Volatile
     var lastActiveUrl: String? = null
@@ -28,6 +37,8 @@ object AudioMuxPlaybackBridge {
     }
 
     fun activeOriginUrl(): String? = extractOrigin(lastActiveUrl)
+
+    fun activeStatusUrl(): String? = AudioMuxStatusClient.buildStatusUrlFromStreamUrl(lastActiveUrl)
 
     fun hideCurrentSourceForSession(): String? {
         val current = lastActiveUrl?.trim()?.takeIf { it.isNotBlank() } ?: return null
@@ -50,6 +61,24 @@ object AudioMuxPlaybackBridge {
         return healthClient.check(origin)
     }
 
+    /**
+     * Consulta o endpoint público `/proxy/hls/:token/status` e atualiza a mensagem de progresso.
+     * Retorna `false` apenas quando o servidor não suporta o endpoint (404/405/501) para interromper o polling.
+     */
+    suspend fun pollBackendStatusOnce(): Boolean {
+        val statusUrl = activeStatusUrl() ?: return false
+        return when (val result = statusClient.fetchStatus(statusUrl)) {
+            is AudioMuxStatusFetchResult.Success -> {
+                lastBackendStatusAtMs = SystemClock.elapsedRealtime()
+                _statusStage.value = result.status.stage
+                _statusMessage.value = result.status.formattedBannerText()
+                true
+            }
+            AudioMuxStatusFetchResult.NotSupported -> false
+            AudioMuxStatusFetchResult.TransientError -> true
+        }
+    }
+
     fun isAudioMuxStreamUrl(url: String?): Boolean {
         if (url.isNullOrBlank()) return false
         return url.contains("/proxy/hls/", ignoreCase = true) ||
@@ -60,18 +89,29 @@ object AudioMuxPlaybackBridge {
     fun noteStreamStarted(url: String?) {
         if (isAudioMuxStreamUrl(url)) {
             lastActiveUrl = url
+            lastBackendStatusAtMs = 0L
+            _statusStage.value = null
             _statusMessage.value = AudioMuxErrorTranslator.MSG_OPENING
         } else {
             lastActiveUrl = null
+            lastBackendStatusAtMs = 0L
+            _statusStage.value = null
             _statusMessage.value = null
         }
     }
 
     fun notifyOpening() {
+        lastBackendStatusAtMs = 0L
+        _statusStage.value = null
         _statusMessage.value = AudioMuxErrorTranslator.MSG_OPENING
     }
 
     fun notifySegmentWait503() {
+        val now = SystemClock.elapsedRealtime()
+        // Se recebemos um estágio real do backend há menos de 4s, preserva a mensagem detalhada.
+        if (lastBackendStatusAtMs != 0L && now - lastBackendStatusAtMs < 4_000L) {
+            return
+        }
         _statusMessage.value = AudioMuxErrorTranslator.MSG_SEGMENT_WAIT_503
     }
 
@@ -80,6 +120,8 @@ object AudioMuxPlaybackBridge {
     }
 
     fun clear() {
+        lastBackendStatusAtMs = 0L
+        _statusStage.value = null
         _statusMessage.value = null
     }
 

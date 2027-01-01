@@ -166,7 +166,10 @@ internal object PlayerPlaybackNetworking {
     internal fun sharedFilmClientFor(url: String, headers: Map<String, String>): OkHttpClient {
         val sent = headers.filterKeys { !it.equals("Range", ignoreCase = true) }
         val http1 = createHttpClient(
-            sent, useLongReadTimeout = PlayerMediaSourceFactory.isLoopbackUrl(url), slowStart = SlowStartServer.matches(url)
+            sent,
+            useLongReadTimeout = PlayerMediaSourceFactory.isLoopbackUrl(url) ||
+                com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.isAudioMuxStreamUrl(url),
+            slowStart = SlowStartServer.matches(url)
         ).newBuilder().outsidePlayerLog().apply {
             interceptors().replaceAll { if (it === playbackTlsRepeatInterceptor) sharedFilmTlsRepeat else it }
             interceptors().add(0, Interceptor { chain ->

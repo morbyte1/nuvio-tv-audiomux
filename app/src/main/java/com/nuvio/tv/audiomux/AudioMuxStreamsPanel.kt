@@ -1,9 +1,8 @@
 package com.nuvio.tv.audiomux
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,10 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -38,8 +33,23 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.tv.material3.Border
+import androidx.tv.material3.Card
+import androidx.tv.material3.CardDefaults
+import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
 import com.nuvio.tv.domain.model.Stream
+import com.nuvio.tv.ui.screens.settings.SettingsDialogActionButton
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.v2.appearance.LocalV2Appearance
+import com.nuvio.tv.ui.v2.components.GlassRole
+import com.nuvio.tv.ui.v2.components.ObsidianGlass
+import com.nuvio.tv.ui.v2.components.arcControlLine
+import com.nuvio.tv.ui.v2.components.arcSurfaceColor
+import com.nuvio.tv.ui.v2.components.nuvioGlass
+import com.nuvio.tv.ui.v2.components.nuvioRemoteClick
+import com.nuvio.tv.ui.v2.components.nuvioV2Focus
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -79,10 +89,11 @@ class AudioMuxStreamsViewModel @Inject constructor(
 }
 
 /**
- * Painel unificado de seleção de fontes do AudioMux TV (sem abas multi-addon).
- * Agrupa por: Em Cache -> Direto PT-BR -> Remux -> Fallback BR -> Original + Legenda
- * e destaca opções 1080p recomendadas para a TCL 43S5K.
+ * Painel unificado de seleção de fontes do AudioMux TV integrado ao design system oficial
+ * do Nuvio Arc (superfícies glass/arc, foco nativo do tema ativo, cabeçalhos discretos
+ * por categoria e sem badges redundantes).
  */
+@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 fun AudioMuxStreamsPanel(
     rawStreams: List<Stream>,
@@ -96,6 +107,7 @@ fun AudioMuxStreamsPanel(
 ) {
     val healthStatus by viewModel.healthStatus.collectAsState()
     val colors = NuvioTheme.colors
+    val extendedColors = NuvioTheme.extendedColors
 
     LaunchedEffect(Unit) {
         viewModel.refreshHealth()
@@ -112,7 +124,7 @@ fun AudioMuxStreamsPanel(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(horizontal = NuvioTheme.spacing.lg, vertical = NuvioTheme.spacing.md)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -124,25 +136,24 @@ fun AudioMuxStreamsPanel(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = "Fontes AudioMux",
+                    text = "Fontes",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                     color = colors.TextPrimary
                 )
                 healthStatus?.let { AudioMuxStatusBadge(health = it) }
             }
 
-            OutlinedButton(
+            SettingsDialogActionButton(
+                text = "Atualizar",
                 onClick = {
                     viewModel.refreshHealth()
                     onRefresh()
                 }
-            ) {
-                Text("Atualizar", color = colors.TextPrimary)
-            }
+            )
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(NuvioTheme.spacing.sm))
 
         when {
             isLoading -> {
@@ -150,7 +161,7 @@ fun AudioMuxStreamsPanel(
                     Text(
                         text = AudioMuxErrorTranslator.MSG_OPENING,
                         style = MaterialTheme.typography.bodyLarge,
-                        color = colors.TextSecondary
+                        color = extendedColors.textSecondary
                     )
                 }
             }
@@ -164,20 +175,20 @@ fun AudioMuxStreamsPanel(
                         text = if (healthStatus?.online == false) {
                             AudioMuxErrorTranslator.MSG_SERVER_OFFLINE
                         } else {
-                            "Não foi possível carregar as fontes do AudioMux."
+                            "Não foi possível carregar as fontes."
                         },
                         style = MaterialTheme.typography.bodyLarge,
                         color = colors.TextPrimary
                     )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    OutlinedButton(
+                    Spacer(modifier = Modifier.height(NuvioTheme.spacing.md))
+                    SettingsDialogActionButton(
+                        text = "Tentar novamente",
+                        primary = true,
                         onClick = {
                             viewModel.refreshHealth()
                             onRetry()
                         }
-                    ) {
-                        Text("Tentar novamente", color = colors.TextPrimary)
-                    }
+                    )
                 }
             }
             classified.isEmpty() -> {
@@ -185,24 +196,24 @@ fun AudioMuxStreamsPanel(
                     Text(
                         text = "Nenhuma fonte encontrada para este título.",
                         style = MaterialTheme.typography.bodyLarge,
-                        color = colors.TextSecondary
+                        color = extendedColors.textSecondary
                     )
                 }
             }
             else -> {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(bottom = 24.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(top = 2.dp, bottom = 24.dp)
                 ) {
                     grouped.forEach { (category, itemsInCategory) ->
                         item(key = "header_${category.name}") {
                             Text(
                                 text = category.labelPtBr,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = colors.Success,
-                                modifier = Modifier.padding(top = 8.dp, bottom = 2.dp, start = 4.dp)
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = extendedColors.textTertiary,
+                                modifier = Modifier.padding(top = 6.dp, bottom = 2.dp, start = 4.dp)
                             )
                         }
                         itemsIndexed(
@@ -226,79 +237,43 @@ fun AudioMuxStreamsPanel(
     }
 }
 
+@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun AudioMuxStreamCard(
     item: AudioMuxClassifiedStream,
     onClick: () -> Unit
 ) {
-    val colors = NuvioTheme.colors
     var focused by remember { mutableStateOf(false) }
 
-    val borderColor = when {
-        focused -> colors.Success
-        item.isRecommendedFor1080pTv -> colors.Success.copy(alpha = 0.45f)
-        else -> colors.TextSecondary.copy(alpha = 0.22f)
-    }
-
-    Surface(
+    AudioMuxStreamSurface(
+        onClick = onClick,
+        focused = focused,
         modifier = Modifier
             .fillMaxWidth()
             .onFocusChanged { focused = it.isFocused }
-            .focusable()
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(12.dp),
-        color = if (focused) colors.Success.copy(alpha = 0.14f) else colors.BackgroundCard,
-        border = BorderStroke(if (focused) 2.dp else 1.dp, borderColor)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 13.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = item.stream.name?.replace('\n', ' ').orEmpty()
-                        .ifBlank { item.category.labelPtBr },
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-
-                if (item.resolutionHeight == 1080) {
-                    SmallTagBadge(
-                        text = "1080p • Recomendado",
-                        background = colors.Success.copy(alpha = 0.2f),
-                        textColor = colors.Success
-                    )
-                } else if (item.resolutionHeight == 2160) {
-                    SmallTagBadge(
-                        text = "4K pesado",
-                        background = Color(0xFFFFB74D).copy(alpha = 0.2f),
-                        textColor = Color(0xFFFFB74D)
-                    )
-                }
-
-                SmallTagBadge(
-                    text = item.category.shortBadgePtBr,
-                    background = colors.TextSecondary.copy(alpha = 0.16f),
-                    textColor = colors.TextSecondary
-                )
-            }
+            Text(
+                text = item.stream.name?.replace('\n', ' ').orEmpty()
+                    .ifBlank { item.category.labelPtBr },
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = NuvioTheme.colors.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
 
             val detail = item.stream.title ?: item.stream.description
             if (!detail.isNullOrBlank()) {
                 Text(
                     text = detail.replace("\n", " • "),
                     style = MaterialTheme.typography.bodySmall,
-                    color = colors.TextSecondary,
+                    color = NuvioTheme.extendedColors.textSecondary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -307,22 +282,46 @@ private fun AudioMuxStreamCard(
     }
 }
 
+@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun SmallTagBadge(
-    text: String,
-    background: Color,
-    textColor: Color
+private fun AudioMuxStreamSurface(
+    onClick: () -> Unit,
+    focused: Boolean,
+    modifier: Modifier,
+    content: @Composable () -> Unit
 ) {
-    Box(
-        modifier = Modifier
-            .background(background, RoundedCornerShape(6.dp))
-            .padding(horizontal = 8.dp, vertical = 3.dp)
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelSmall,
-            color = textColor,
-            fontWeight = FontWeight.SemiBold
-        )
+    if (LocalV2Appearance.current != null) {
+        val shape = remember { RoundedCornerShape(18.dp) }
+        Box(
+            modifier
+                .nuvioV2Focus(focused, shape, stationary = true)
+                .nuvioGlass(GlassRole.CONTROL, focused, shape, clipContent = false)
+                .nuvioRemoteClick(onClick)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onClick
+                )
+        ) { content() }
+    } else {
+        val shape = RoundedCornerShape(NuvioTheme.radii.md)
+        val body = arcSurfaceColor(NuvioTheme.colors.BackgroundElevated)
+        val line = arcControlLine(Color.Transparent)
+        val cutRing = ObsidianGlass.originalCutRing()
+        Card(
+            onClick = onClick,
+            modifier = modifier.then(with(ObsidianGlass) { Modifier.originalCutRing(shape, { focused }, cutRing) }),
+            colors = CardDefaults.colors(containerColor = body, focusedContainerColor = body),
+            border = CardDefaults.border(
+                border = Border(BorderStroke(NuvioTheme.spacing.hairline, line), shape = shape),
+                focusedBorder = if (cutRing) {
+                    Border(BorderStroke(NuvioTheme.spacing.hairline, line), shape = shape)
+                } else {
+                    Border(border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs), shape = shape)
+                }
+            ),
+            shape = CardDefaults.shape(shape = shape),
+            scale = CardDefaults.scale(focusedScale = 1f)
+        ) { content() }
     }
 }

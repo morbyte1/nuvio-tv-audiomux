@@ -2,6 +2,7 @@ package com.nuvio.tv.audiomux
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,13 +40,14 @@ import com.nuvio.tv.ui.screens.detail.requestFocusAfterFrames
 import com.nuvio.tv.ui.screens.settings.SettingsDialogActionButton
 import com.nuvio.tv.ui.screens.settings.SettingsDialogActionRow
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.v2.components.arcSurfaceColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Dialog com QR Code local apontando para `<serverUrl>/sync`, permitindo ajustar
- * offset e disparar Auto-Sync pelo celular sem digitar nada nem guardar PIN na TV.
+ * Dialog com QR Code local apontando para `<serverUrl>/sync`, seguindo exatamente
+ * o padrão visual de `WebLinkDialog` / `NuvioDialog` do Nuvio Arc.
  */
 @Composable
 fun AudioMuxSyncQrDialog(
@@ -55,7 +57,7 @@ fun AudioMuxSyncQrDialog(
 ) {
     val qrBitmap by produceState<ImageBitmap?>(null, syncUrl) {
         value = withContext(Dispatchers.Default) {
-            runCatching { QrCodeGenerator.generate(syncUrl, size = 360, margin = 2).asImageBitmap() }.getOrNull()
+            runCatching { QrCodeGenerator.generate(syncUrl, size = 360, margin = 1).asImageBitmap() }.getOrNull()
         }
     }
     var health by remember { mutableStateOf<AudioMuxHealthStatus?>(null) }
@@ -69,12 +71,12 @@ fun AudioMuxSyncQrDialog(
 
     NuvioDialog(
         onDismiss = onDismiss,
-        title = "Ajustar áudio (QR)",
-        subtitle = "Escaneie no celular para abrir a tela de sincronia do servidor — sem PIN salvo na TV."
+        title = "Ajustar sincronia de áudio",
+        subtitle = "Escaneie no celular para abrir a tela de sincronia do servidor."
     ) {
         Box(
             modifier = Modifier
-                .size(196.dp)
+                .size(180.dp)
                 .align(Alignment.CenterHorizontally),
             contentAlignment = Alignment.Center
         ) {
@@ -84,8 +86,8 @@ fun AudioMuxSyncQrDialog(
                     contentDescription = "QR Code para sincronia de áudio AudioMux",
                     modifier = Modifier
                         .background(Color.White, RoundedCornerShape(NuvioTheme.radii.sm))
-                        .padding(8.dp)
-                        .size(180.dp)
+                        .padding(6.dp)
+                        .size(168.dp)
                 )
             }
         }
@@ -99,7 +101,7 @@ fun AudioMuxSyncQrDialog(
         )
 
         health?.let { status ->
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             AudioMuxHealthDiagnosticsCard(
                 health = status,
                 modifier = Modifier.fillMaxWidth()
@@ -109,7 +111,7 @@ fun AudioMuxSyncQrDialog(
         SettingsDialogActionRow {
             if (onSkipAndHideSource != null) {
                 SettingsDialogActionButton(
-                    text = "Pular e ocultar fonte",
+                    text = "Pular e ocultar",
                     onClick = {
                         AudioMuxPlaybackBridge.hideCurrentSourceForSession()
                         onDismiss()
@@ -118,7 +120,7 @@ fun AudioMuxSyncQrDialog(
                 )
             }
             SettingsDialogActionButton(
-                text = "Atualizar status",
+                text = "Atualizar",
                 onClick = {
                     scope.launch {
                         health = AudioMuxPlaybackBridge.fetchHealthForActiveServer()
@@ -127,6 +129,7 @@ fun AudioMuxSyncQrDialog(
             )
             SettingsDialogActionButton(
                 text = "Fechar",
+                primary = true,
                 onClick = onDismiss,
                 modifier = Modifier.focusRequester(closeFocus)
             )
@@ -136,7 +139,7 @@ fun AudioMuxSyncQrDialog(
 
 /**
  * Cartão compacto de diagnóstico de `GET /health` exibido na tela de configuração
- * e no dialog rápido do player.
+ * e no dialog rápido do player, integrado à paleta do Nuvio Arc.
  */
 @Composable
 fun AudioMuxHealthDiagnosticsCard(
@@ -144,13 +147,17 @@ fun AudioMuxHealthDiagnosticsCard(
     modifier: Modifier = Modifier
 ) {
     val colors = NuvioTheme.colors
+    val extendedColors = NuvioTheme.extendedColors
+    val shape = RoundedCornerShape(NuvioTheme.radii.md)
+
     Column(
         modifier = modifier
             .background(
-                color = colors.Background.copy(alpha = 0.6f),
-                shape = RoundedCornerShape(10.dp)
+                color = arcSurfaceColor(colors.BackgroundElevated).copy(alpha = 0.72f),
+                shape = shape
             )
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .border(NuvioTheme.spacing.hairline, colors.BorderMuted, shape)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Row(
@@ -159,9 +166,9 @@ fun AudioMuxHealthDiagnosticsCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Diagnóstico do servidor",
+                text = "Status do servidor",
                 style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.SemiBold,
                 color = colors.TextPrimary
             )
             AudioMuxStatusBadge(health = health)
@@ -180,12 +187,12 @@ fun AudioMuxHealthDiagnosticsCard(
             Text(
                 text = "FFmpeg/FFprobe: $ffmpegText • Jobs ativos: ${health.activeHlsJobs} • Caches: ${health.completedCaches}",
                 style = MaterialTheme.typography.bodySmall,
-                color = colors.TextSecondary
+                color = extendedColors.textSecondary
             )
             Text(
                 text = "Disco livre: %.1f GB • Uptime: ${uptimeMin} min".format(diskFreeGb),
                 style = MaterialTheme.typography.bodySmall,
-                color = colors.TextSecondary
+                color = extendedColors.textTertiary
             )
         }
     }

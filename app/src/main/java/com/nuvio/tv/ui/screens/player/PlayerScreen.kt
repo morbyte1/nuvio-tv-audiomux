@@ -1931,30 +1931,26 @@ fun PlayerScreen(
         // Controls remain above that window, preserving the existing overlay ordering.
         val certificateQuestion = uiState.certificateQuestion.matching(uiState.error)
         val audioMuxStatus by com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.statusMessage.collectAsState()
-        val isAudioMuxSession = com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.lastActiveUrl != null
+        val audioMuxActiveUrl = com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.lastActiveUrl
+        val isAudioMuxSession = audioMuxActiveUrl != null
+        val shouldPollAudioMuxStatus = isAudioMuxSession && uiState.error == null &&
+            !postPlayRecommendationState.isVisible &&
+            (uiState.showLoadingOverlay || uiState.isBuffering)
+        com.nuvio.tv.audiomux.AudioMuxBackendStatusPoller(
+            active = shouldPollAudioMuxStatus,
+            streamUrl = audioMuxActiveUrl
+        )
         Box(Modifier.fillMaxSize().zIndex(3f).hdrOverlayDim(dimHdr)) {
-            if (isAudioMuxSession && audioMuxStatus != null && uiState.error == null && !postPlayRecommendationState.isVisible &&
-                (uiState.showLoadingOverlay || uiState.isBuffering)
+            if (isAudioMuxSession && !audioMuxStatus.isNullOrBlank() && uiState.error == null &&
+                !postPlayRecommendationState.isVisible && !uiState.showLoadingOverlay && uiState.isBuffering
             ) {
-                androidx.compose.material3.Surface(
+                com.nuvio.tv.audiomux.AudioMuxBufferingStatusBanner(
+                    message = audioMuxStatus.orEmpty(),
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .padding(top = 28.dp)
-                        .zIndex(5f),
-                    shape = RoundedCornerShape(999.dp),
-                    color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.78f),
-                    border = androidx.compose.foundation.BorderStroke(
-                        1.dp,
-                        androidx.compose.ui.graphics.Color.White.copy(alpha = 0.25f)
-                    )
-                ) {
-                    Text(
-                        text = audioMuxStatus.orEmpty(),
-                        color = androidx.compose.ui.graphics.Color.White,
-                        style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)
-                    )
-                }
+                        .zIndex(5f)
+                )
             }
             LoadingOverlay(
                 visible = !postPlayRecommendationState.isVisible &&
@@ -1965,6 +1961,8 @@ fun PlayerScreen(
                 title = uiState.title,
                 message = if (certificateQuestion != null) null else if (uiState.isEpisodeAutoPlaySearching) {
                     stringResource(R.string.stream_finding_source).takeIf { uiState.showPlayerLoadingStatus }
+                } else if (isAudioMuxSession && !audioMuxStatus.isNullOrBlank()) {
+                    audioMuxStatus
                 } else {
                     uiState.loadingMessage.takeIf { uiState.showPlayerLoadingStatus || uiState.isTorrentStream }
                 },

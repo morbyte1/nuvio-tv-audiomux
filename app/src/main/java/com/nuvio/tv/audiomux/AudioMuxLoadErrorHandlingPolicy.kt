@@ -99,11 +99,11 @@ class AudioMuxLoadErrorHandlingPolicy(
     }
 
     companion object {
-        const val DEFAULT_MIN_RETRY_COUNT = 4
-        const val DEFAULT_START_CEILING_MS = 25_000L
-        const val DEFAULT_PLAYING_CEILING_MS = 60_000L
+        const val DEFAULT_MIN_RETRY_COUNT = 6
+        const val DEFAULT_START_CEILING_MS = 55_000L
+        const val DEFAULT_PLAYING_CEILING_MS = 75_000L
         const val DEFAULT_RETRY_AFTER_CAP_MS = 5_000L
-        private const val STREAK_QUIET_RESET_MS = 10_000L
+        private const val STREAK_QUIET_RESET_MS = 12_000L
 
         fun isAudioMuxHlsUrl(url: String): Boolean {
             return url.contains("/proxy/hls/", ignoreCase = true)
