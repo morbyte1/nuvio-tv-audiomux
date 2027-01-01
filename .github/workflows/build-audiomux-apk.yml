@@ -22,12 +22,13 @@ permissions:
 
 concurrency:
   group: build-audiomux-apk-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build-apk:
     name: Build fullRelease APK (AudioMux TV)
     runs-on: ubuntu-latest
+    timeout-minutes: 45
 
     env:
       GH_TOKEN: ${{ github.token }}
@@ -84,9 +85,34 @@ jobs:
           python3 native/usenet/scripts/fetch_prebuilts.py
           python3 native/usenet/scripts/check_prebuilts.py
 
+      - name: Preparar recursos do runner (RAM/swap) e limites JVM
+        run: |
+          echo "=== Recursos antes ==="
+          nproc
+          free -h
+          df -h /
+
+          avail_mb="$(df -Pm / | awk 'NR==2 {print $4}')"
+          if [[ "${avail_mb:-0}" -gt 10240 ]] && [[ ! -f /swapfile ]]; then
+            echo "Criando swap de 4 GB para evitar OOM no Kotlin/R8..."
+            (sudo fallocate -l 4G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile) || echo "::warning::Nao foi possivel ativar swap."
+          fi
+
+          # Reduz heap do Gradle no runner privado (7 GB RAM) e evita segundo daemon Kotlin em paralelo.
+          # Alteracao somente no runner efemero, sem tocar no gradle.properties versionado.
+          sed -i -E '/^[[:space:]]*(org\.gradle\.jvmargs|kotlin\.compiler\.execution\.strategy|org\.gradle\.parallel)[[:space:]]*=/d' gradle.properties
+          {
+            echo "org.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8"
+            echo "kotlin.compiler.execution.strategy=in-process"
+            echo "org.gradle.parallel=false"
+          } >> gradle.properties
+
+          echo "=== Recursos depois ==="
+          free -h
+
       - name: Compilar APKs fullRelease
         run: |
-          gradle_args=(":app:assembleFullRelease" "--stacktrace")
+          gradle_args=(":app:assembleFullRelease" "--no-daemon" "--max-workers=2" "--stacktrace")
           if [[ "${INCLUDE_USENET}" != "true" ]]; then
             gradle_args+=("-ParcBuiltInUsenet=false")
           fi
