@@ -73,7 +73,7 @@ class AudioMuxSessionQueue @Inject constructor() {
             val candidateUrl = stream.url?.trim().orEmpty()
             candidateUrl.isNotBlank() &&
                 candidateUrl != current &&
-                !hiddenUrls.contains(candidateUrl) &&
+                !isHidden(candidateUrl) &&
                 !failedUrls.contains(candidateUrl)
         } ?: return null
 

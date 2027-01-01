@@ -716,9 +716,12 @@ internal fun PlayerRuntimeController.evaluatePostPlayOverlayVisibility(positionM
 
     if (_uiState.value.postPlayDismissedForCurrentEpisode) return
 
+    val effectiveAutoPlayNextEpisode =
+        streamAutoPlayNextEpisodeEnabledSetting ||
+            com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.isAutoPlayNextEpisodeActive()
     val shouldEnterStillWatching = shouldEnterStillWatchingPrompt(
         stillWatchingEnabled = stillWatchingEnabledSetting,
-        autoPlayNextEpisodeEnabled = streamAutoPlayNextEpisodeEnabledSetting,
+        autoPlayNextEpisodeEnabled = effectiveAutoPlayNextEpisode,
         nextEpisodeHasAired = state.nextEpisode.hasAired,
         consecutiveAutoPlayCount = consecutiveAutoPlayCount,
         threshold = stillWatchingEpisodeThresholdSetting,
@@ -735,7 +738,7 @@ internal fun PlayerRuntimeController.evaluatePostPlayOverlayVisibility(positionM
         _uiState.update {
             it.copy(postPlayMode = PostPlayMode.AutoPlay(nextEpisode = state.nextEpisode))
         }
-        if (streamAutoPlayNextEpisodeEnabledSetting) {
+        if (effectiveAutoPlayNextEpisode) {
             playNextEpisode()
         }
     }

@@ -1,6 +1,7 @@
 package com.nuvio.tv.audiomux
 
 import android.os.SystemClock
+import com.nuvio.tv.domain.model.Stream
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -15,6 +16,7 @@ object AudioMuxPlaybackBridge {
 
     private val healthClient = AudioMuxHealthClient()
     private val statusClient = AudioMuxStatusClient()
+    val tvApiClient = AudioMuxTvApiClient()
 
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
@@ -29,7 +31,82 @@ object AudioMuxPlaybackBridge {
     var lastActiveUrl: String? = null
         private set
 
+    @Volatile
+    var activeBufferPreset: AudioMuxBufferPreset = AudioMuxBufferPreset.DEFAULT
+        private set
+
+    @Volatile
+    private var activeDeviceToken: String = ""
+
+    @Volatile
+    private var serverConfigured: Boolean = false
+
+    @Volatile
+    private var streamingModeEnabled: Boolean = true
+
+    @Volatile
+    private var autoPlayNextEpisode: Boolean = true
+
+    @Volatile
+    private var sessionQueue: AudioMuxSessionQueue? = null
+
     private val hiddenUrls = java.util.Collections.synchronizedSet(LinkedHashSet<String>())
+
+    fun updateBufferPreset(preset: AudioMuxBufferPreset) {
+        activeBufferPreset = preset
+    }
+
+    fun updateDeviceToken(token: String) {
+        activeDeviceToken = token.trim()
+    }
+
+    fun deviceTokenOrNull(): String? = activeDeviceToken.takeIf { it.isNotBlank() }
+
+    fun activeHlsToken(): String? = AudioMuxTvApiClient.extractHlsTokenFromUrl(lastActiveUrl)
+
+    fun updateModeFlags(
+        isConfigured: Boolean,
+        streamingMode: Boolean,
+        autoPlayNext: Boolean
+    ) {
+        serverConfigured = isConfigured
+        streamingModeEnabled = streamingMode
+        autoPlayNextEpisode = autoPlayNext
+    }
+
+    fun isStreamingModeActive(): Boolean = serverConfigured && streamingModeEnabled
+
+    fun isAutoPlayNextEpisodeActive(): Boolean = serverConfigured && autoPlayNextEpisode
+
+    fun bindSessionQueue(queue: AudioMuxSessionQueue) {
+        sessionQueue = queue
+    }
+
+    fun setOrderedQueue(streams: List<Stream>, selected: Stream? = null) {
+        sessionQueue?.setQueue(streams, selected)
+    }
+
+    fun hiddenSessionUrlsSnapshot(): Set<String> = synchronized(hiddenUrls) { hiddenUrls.toSet() }
+
+    fun markCurrentFailed() {
+        val current = lastActiveUrl?.trim()?.takeIf { it.isNotBlank() } ?: return
+        sessionQueue?.markFailed(current)
+    }
+
+    fun nextFailoverCandidate(
+        maxConsecutiveFailovers: Int = AudioMuxSessionQueue.DEFAULT_MAX_FAILOVERS
+    ): Stream? {
+        return sessionQueue?.nextFailoverCandidate(maxConsecutiveFailovers)
+    }
+
+    fun skipAndHideCurrentForNext(): Stream? {
+        val hidden = hideCurrentSourceForSession()
+        if (hidden != null) {
+            sessionQueue?.hideForSession(hidden)
+            sessionQueue?.markPlaying(hidden)
+        }
+        return sessionQueue?.nextFailoverCandidate()
+    }
 
     fun activeSyncUrl(): String? {
         val origin = extractOrigin(lastActiveUrl) ?: return null

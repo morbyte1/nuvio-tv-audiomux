@@ -95,7 +95,7 @@ jobs:
             printf '%s' "${LOCAL_PROPERTIES_BASE64}" | tr -d '\n\r ' | base64 --decode > local.properties
             sed -i -E '/^[[:space:]]*(sdk\.dir|NUVIO_RELEASE_STORE_FILE|NUVIO_RELEASE_STORE_PASSWORD|NUVIO_RELEASE_KEY_ALIAS|NUVIO_RELEASE_KEY_PASSWORD)[[:space:]]*=/d' local.properties
             echo "LOCAL_PROPERTIES_BASE64 carregado. Chaves detectadas:"
-            for key in TRAKT_CLIENT_ID TRAKT_CLIENT_SECRET SIMKL_CLIENT_ID MDBLIST_CLIENT_ID WETRAKR_CLIENT_ID TMDB_API_KEY TVDB_API_KEY NUVIO_SUPABASE_URL; do
+            for key in TMDB_API_KEY IMDB_RATINGS_API_BASE_URL INTRODB_API_URL TVDB_API_KEY TRAILER_API_URL MDBLIST_CLIENT_ID TRAKT_CLIENT_ID TRAKT_CLIENT_SECRET SIMKL_CLIENT_ID WETRAKR_CLIENT_ID NUVIO_SUPABASE_URL; do
               if grep -Eq "^[[:space:]]*${key}[[:space:]]*=[[:space:]]*.+$" local.properties; then
                 echo "  - ${key}: SET"
               else

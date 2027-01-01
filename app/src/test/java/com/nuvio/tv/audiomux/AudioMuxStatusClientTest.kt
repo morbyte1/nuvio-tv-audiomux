@@ -49,9 +49,10 @@ class AudioMuxStatusClientTest {
     }
 
     @Test
-    fun `AudioMuxLoadControl mantem buffer inicial maior que um segmento de 4s dentro de 28MB`() {
+    fun `AudioMuxLoadControl mantem buffer inicial acima de 4s e alvo BALANCED em 52MB`() {
         assertTrue(AudioMuxLoadControl.BUFFER_FOR_PLAYBACK_MS > 4_000)
         assertTrue(AudioMuxLoadControl.BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS >= 8_000)
-        assertTrue(AudioMuxLoadControl.TARGET_BUFFER_BYTES <= 32 * 1024 * 1024)
+        assertEquals(AudioMuxBufferPreset.BALANCED.targetBufferBytes, AudioMuxLoadControl.TARGET_BUFFER_BYTES)
+        assertTrue(AudioMuxLoadControl.TARGET_BUFFER_BYTES <= 56 * 1024 * 1024)
     }
 }

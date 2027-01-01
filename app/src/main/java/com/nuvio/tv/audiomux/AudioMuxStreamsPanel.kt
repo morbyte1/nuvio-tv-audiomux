@@ -69,6 +69,10 @@ class AudioMuxStreamsViewModel @Inject constructor(
 
     val config = configStore.config
 
+    init {
+        AudioMuxPlaybackBridge.bindSessionQueue(sessionQueue)
+    }
+
     fun refreshHealth() {
         viewModelScope.launch {
             val activeUrl = configStore.current().activeServerUrl

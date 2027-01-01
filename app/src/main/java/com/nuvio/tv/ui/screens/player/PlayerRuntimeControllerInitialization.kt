@@ -243,7 +243,9 @@ internal data class ExoConstructionFingerprint(
     val convertToDv81Active: Boolean,
     val mapDv7ToHevc: Boolean,
     val tunnelingEnabled: Boolean,
-    val nativeFelActive: Boolean = false
+    val nativeFelActive: Boolean = false,
+    val isAudioMuxStream: Boolean = false,
+    val audioMuxBufferPreset: com.nuvio.tv.audiomux.AudioMuxBufferPreset = com.nuvio.tv.audiomux.AudioMuxBufferPreset.DEFAULT
 )
 
 /**
@@ -997,15 +999,17 @@ internal fun PlayerRuntimeController.initializePlayer(
                 com.nuvio.tv.core.usenet.UsenetSidecar.engineMemoryFor(url).also { usenetKept = it }?.mb ?: 0
             }
             val usenetLog = usenetKept?.let { " ${it.describe()}" }.orEmpty()
-            val loadControl = if (com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.isAudioMuxStreamUrl(url)) {
-                com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.noteStreamStarted(url)
-                effectiveBackBufferDurationMs = com.nuvio.tv.audiomux.AudioMuxLoadControl.BACK_BUFFER_MS
+            val isAudioMuxStream = com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.isAudioMuxStreamUrl(url)
+            val audioMuxBufferPreset = com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.activeBufferPreset
+            com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.noteStreamStarted(url)
+            val loadControl = if (isAudioMuxStream) {
+                effectiveBackBufferDurationMs = audioMuxBufferPreset.backBufferMs
                 currentBitrateAwareLoadControl = null
                 Log.i(
                     PlayerRuntimeController.TAG,
-                    "BUFFER_GATE: engine=audiomux-tcl; AudioMuxLoadControl (12s-30s, 24MB target) host=${url.safeHost()}"
+                    "BUFFER_GATE: engine=audiomux-tcl; AudioMuxLoadControl ${com.nuvio.tv.audiomux.AudioMuxLoadControl.describePreset(audioMuxBufferPreset)} host=${url.safeHost()}"
                 )
-                com.nuvio.tv.audiomux.AudioMuxLoadControl.build()
+                com.nuvio.tv.audiomux.AudioMuxLoadControl.build(audioMuxBufferPreset)
             } else if (playerSettings.nuvioPerformanceModeEnabled) {
                 effectiveBackBufferDurationMs = NuvioExoPlayerPerformanceHelper.backBufferMs
                 currentBitrateAwareLoadControl = null
@@ -1867,7 +1871,9 @@ internal fun PlayerRuntimeController.initializePlayer(
                 // Record the effective flag (raw toggle gated by
                 // prefer-app decoder): construction uses it, so reuse must too.
                 tunnelingEnabled = tunnelingActive,
-                nativeFelActive = nativeFelActive
+                nativeFelActive = nativeFelActive,
+                isAudioMuxStream = isAudioMuxStream,
+                audioMuxBufferPreset = audioMuxBufferPreset
             )
             val reuseCandidatePlayer = _exoPlayer
             // Native renderers bind stats and decoder ownership to one playback session.
@@ -2714,6 +2720,12 @@ internal fun PlayerRuntimeController.initializePlayer(
                             )
                             com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.notifyMessage(friendlyMsg)
                             if (audioMuxHttpCode == 410 || audioMuxHttpCode == 502) {
+                                com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.markCurrentFailed()
+                                val queueNext = com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.nextFailoverCandidate()
+                                if (queueNext != null) {
+                                    switchToSourceStream(queueNext, automatic = true)
+                                    return
+                                }
                                 if (tryNextStream(friendlyMsg) || attemptStartupExhaustedSourceFailover(friendlyMsg)) {
                                     return
                                 }

@@ -29,7 +29,11 @@ data class AudioMuxConfig(
     val serverUrl: String = "",
     val fallbackUrl: String = "",
     val clientId: String = "",
-    val useFallbackAsActive: Boolean = false
+    val useFallbackAsActive: Boolean = false,
+    val bufferPreset: AudioMuxBufferPreset = AudioMuxBufferPreset.DEFAULT,
+    val streamingModeEnabled: Boolean = true,
+    val autoPlayNextEpisode: Boolean = true,
+    val deviceToken: String = ""
 ) {
     val activeServerUrl: String
         get() = if (useFallbackAsActive && fallbackUrl.isNotBlank()) {
@@ -121,15 +125,32 @@ class AudioMuxConfigStore @Inject constructor(
         val fallbackUrl = stringPreferencesKey("fallback_url")
         val clientId = stringPreferencesKey("client_id")
         val useFallbackAsActive = booleanPreferencesKey("use_fallback_as_active")
+        val bufferPreset = stringPreferencesKey("buffer_preset")
+        val streamingModeEnabled = booleanPreferencesKey("streaming_mode_enabled")
+        val autoPlayNextEpisode = booleanPreferencesKey("auto_play_next_episode")
+        val deviceToken = stringPreferencesKey("tv_device_token")
     }
 
     val config: Flow<AudioMuxConfig> = dataStore.data.map { prefs ->
-        AudioMuxConfig(
+        val preset = AudioMuxBufferPreset.fromKey(prefs[Keys.bufferPreset])
+        val loaded = AudioMuxConfig(
             serverUrl = prefs[Keys.serverUrl].orEmpty(),
             fallbackUrl = prefs[Keys.fallbackUrl].orEmpty(),
             clientId = prefs[Keys.clientId].orEmpty(),
-            useFallbackAsActive = prefs[Keys.useFallbackAsActive] ?: false
+            useFallbackAsActive = prefs[Keys.useFallbackAsActive] ?: false,
+            bufferPreset = preset,
+            streamingModeEnabled = prefs[Keys.streamingModeEnabled] ?: true,
+            autoPlayNextEpisode = prefs[Keys.autoPlayNextEpisode] ?: true,
+            deviceToken = prefs[Keys.deviceToken].orEmpty()
         )
+        AudioMuxPlaybackBridge.updateBufferPreset(loaded.bufferPreset)
+        AudioMuxPlaybackBridge.updateModeFlags(
+            isConfigured = loaded.isConfigured,
+            streamingMode = loaded.streamingModeEnabled,
+            autoPlayNext = loaded.autoPlayNextEpisode
+        )
+        AudioMuxPlaybackBridge.updateDeviceToken(loaded.deviceToken)
+        loaded
     }
 
     suspend fun current(): AudioMuxConfig = config.first()
@@ -138,21 +159,88 @@ class AudioMuxConfigStore @Inject constructor(
         serverUrl: String,
         fallbackUrl: String = "",
         clientId: String = "",
-        useFallbackAsActive: Boolean = false
+        useFallbackAsActive: Boolean = false,
+        bufferPreset: AudioMuxBufferPreset? = null,
+        streamingModeEnabled: Boolean? = null,
+        autoPlayNextEpisode: Boolean? = null
     ): AudioMuxConfig {
-        val sanitized = AudioMuxConfig(
-            serverUrl = AudioMuxConfig.normalizeServerUrl(serverUrl),
-            fallbackUrl = AudioMuxConfig.normalizeServerUrl(fallbackUrl),
-            clientId = AudioMuxConfig.normalizeClientId(clientId),
-            useFallbackAsActive = useFallbackAsActive && fallbackUrl.isNotBlank()
-        )
+        val normalizedPrimary = AudioMuxConfig.normalizeServerUrl(serverUrl)
+        val normalizedFallback = AudioMuxConfig.normalizeServerUrl(fallbackUrl)
+        val normalizedClientId = AudioMuxConfig.normalizeClientId(clientId)
+        var saved = AudioMuxConfig()
         dataStore.edit { prefs ->
-            prefs[Keys.serverUrl] = sanitized.serverUrl
-            prefs[Keys.fallbackUrl] = sanitized.fallbackUrl
-            prefs[Keys.clientId] = sanitized.clientId
-            prefs[Keys.useFallbackAsActive] = sanitized.useFallbackAsActive
+            val resolvedPreset = bufferPreset ?: AudioMuxBufferPreset.fromKey(prefs[Keys.bufferPreset])
+            val resolvedStreamingMode = streamingModeEnabled ?: (prefs[Keys.streamingModeEnabled] ?: true)
+            val resolvedAutoPlayNext = autoPlayNextEpisode ?: (prefs[Keys.autoPlayNextEpisode] ?: true)
+            val existingToken = prefs[Keys.deviceToken].orEmpty()
+            saved = AudioMuxConfig(
+                serverUrl = normalizedPrimary,
+                fallbackUrl = normalizedFallback,
+                clientId = normalizedClientId,
+                useFallbackAsActive = useFallbackAsActive && normalizedFallback.isNotBlank(),
+                bufferPreset = resolvedPreset,
+                streamingModeEnabled = resolvedStreamingMode,
+                autoPlayNextEpisode = resolvedAutoPlayNext,
+                deviceToken = existingToken
+            )
+            prefs[Keys.serverUrl] = saved.serverUrl
+            prefs[Keys.fallbackUrl] = saved.fallbackUrl
+            prefs[Keys.clientId] = saved.clientId
+            prefs[Keys.useFallbackAsActive] = saved.useFallbackAsActive
+            prefs[Keys.bufferPreset] = saved.bufferPreset.key
+            prefs[Keys.streamingModeEnabled] = saved.streamingModeEnabled
+            prefs[Keys.autoPlayNextEpisode] = saved.autoPlayNextEpisode
         }
-        return sanitized
+        AudioMuxPlaybackBridge.updateBufferPreset(saved.bufferPreset)
+        AudioMuxPlaybackBridge.updateModeFlags(
+            isConfigured = saved.isConfigured,
+            streamingMode = saved.streamingModeEnabled,
+            autoPlayNext = saved.autoPlayNextEpisode
+        )
+        AudioMuxPlaybackBridge.updateDeviceToken(saved.deviceToken)
+        return saved
+    }
+
+    suspend fun saveDeviceToken(token: String) {
+        val clean = token.trim()
+        dataStore.edit { prefs ->
+            prefs[Keys.deviceToken] = clean
+        }
+        AudioMuxPlaybackBridge.updateDeviceToken(clean)
+    }
+
+    suspend fun saveBufferPreset(preset: AudioMuxBufferPreset): AudioMuxBufferPreset {
+        dataStore.edit { prefs ->
+            prefs[Keys.bufferPreset] = preset.key
+        }
+        AudioMuxPlaybackBridge.updateBufferPreset(preset)
+        return preset
+    }
+
+    suspend fun saveStreamingFlags(
+        streamingModeEnabled: Boolean,
+        autoPlayNextEpisode: Boolean
+    ): AudioMuxConfig {
+        var updated = AudioMuxConfig()
+        dataStore.edit { prefs ->
+            prefs[Keys.streamingModeEnabled] = streamingModeEnabled
+            prefs[Keys.autoPlayNextEpisode] = autoPlayNextEpisode
+            updated = AudioMuxConfig(
+                serverUrl = prefs[Keys.serverUrl].orEmpty(),
+                fallbackUrl = prefs[Keys.fallbackUrl].orEmpty(),
+                clientId = prefs[Keys.clientId].orEmpty(),
+                useFallbackAsActive = prefs[Keys.useFallbackAsActive] ?: false,
+                bufferPreset = AudioMuxBufferPreset.fromKey(prefs[Keys.bufferPreset]),
+                streamingModeEnabled = streamingModeEnabled,
+                autoPlayNextEpisode = autoPlayNextEpisode
+            )
+        }
+        AudioMuxPlaybackBridge.updateModeFlags(
+            isConfigured = updated.isConfigured,
+            streamingMode = updated.streamingModeEnabled,
+            autoPlayNext = updated.autoPlayNextEpisode
+        )
+        return updated
     }
 
     suspend fun toggleActiveServer(): AudioMuxConfig {
@@ -164,14 +252,17 @@ class AudioMuxConfigStore @Inject constructor(
             } else {
                 false
             }
+            val preset = AudioMuxBufferPreset.fromKey(prefs[Keys.bufferPreset])
             prefs[Keys.useFallbackAsActive] = nextUseFallback
             updated = AudioMuxConfig(
                 serverUrl = prefs[Keys.serverUrl].orEmpty(),
                 fallbackUrl = currentFallback,
                 clientId = prefs[Keys.clientId].orEmpty(),
-                useFallbackAsActive = nextUseFallback
+                useFallbackAsActive = nextUseFallback,
+                bufferPreset = preset
             )
         }
+        AudioMuxPlaybackBridge.updateBufferPreset(updated.bufferPreset)
         return updated
     }
 

@@ -596,7 +596,8 @@ class StreamScreenViewModel @Inject constructor(
         playerPreference: PlayerPreference,
         streamAutoPlayMode: StreamAutoPlayMode
     ): Boolean {
-        return streamAutoPlayMode != StreamAutoPlayMode.MANUAL
+        return com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.isStreamingModeActive() ||
+            streamAutoPlayMode != StreamAutoPlayMode.MANUAL
     }
 
     private fun loadStreams(forceRefresh: Boolean = false) {
@@ -1056,7 +1057,25 @@ class StreamScreenViewModel @Inject constructor(
                         }
                     }.takeUnless { resolvedAutoPlayTarget || autoPlayHandledForSession }
                 } else null
-                val firstAutoPlayStream = partyPick ?: serverFirst ?: bingeGroupMatch.now ?: if (!shouldAutoSelect) {
+                val audioMuxDirectPick = if (
+                    shouldAutoSelect &&
+                    !resolvedAutoPlayTarget &&
+                    !autoPlayHandledForSession &&
+                    com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.isStreamingModeActive()
+                ) {
+                    val hiddenUrls = com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.hiddenSessionUrlsSnapshot()
+                    val ordered = com.nuvio.tv.audiomux.AudioMuxAutoPlayPicker.orderCandidates(allStreams, hiddenUrls)
+                    val picked = com.nuvio.tv.audiomux.AudioMuxAutoPlayPicker.selectBestStream(
+                        streams = allStreams,
+                        hiddenUrls = hiddenUrls,
+                        preferredBingeGroup = persistedBingeGroup
+                    )
+                    if (picked != null) {
+                        com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.setOrderedQueue(ordered, picked)
+                    }
+                    picked
+                } else null
+                val firstAutoPlayStream = partyPick ?: serverFirst ?: audioMuxDirectPick ?: bingeGroupMatch.now ?: if (!shouldAutoSelect) {
                     null
                 } else {
                     val gateT0 = SystemClock.elapsedRealtime()

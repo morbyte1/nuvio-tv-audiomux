@@ -2786,23 +2786,43 @@ fun PlayerScreen(
                 )
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
-                    StreamSourcesSidePanel(
-                        uiState = uiState,
-                        currentFilename = viewModel.playerStreamFilename(),
-                        streamsFocusRequester = sourceStreamsFocusRequester,
-                        onClose = {
-                            if (uiState.currentStreamUrl.isNullOrBlank()) {
-                                exitPlayer()
-                            } else {
-                                viewModel.onEvent(PlayerEvent.OnDismissSourcesPanel)
-                            }
-                        },
-                        onReload = { viewModel.onEvent(PlayerEvent.OnReloadSourceStreams) },
-                        onAddonFilterSelected = { viewModel.onEvent(PlayerEvent.OnSourceAddonFilterSelected(it)) },
-                        onStreamSelected = { viewModel.onEvent(PlayerEvent.OnSourceStreamSelected(it)) },
-                        onExpandStreams = { viewModel.controller.expandSourceFilteredStreamsIfNeeded() },
-                        modifier = Modifier.align(Alignment.CenterEnd)
-                    )
+                    if (isAudioMuxSession) {
+                        com.nuvio.tv.audiomux.AudioMuxInPlayerSourcesPanel(
+                            rawStreams = uiState.sourceAllStreams.ifEmpty { uiState.sourceFilteredStreams },
+                            currentStreamUrl = uiState.currentStreamUrl,
+                            isLoading = uiState.isLoadingSourceStreams,
+                            error = uiState.sourceStreamsError,
+                            focusRequester = sourceStreamsFocusRequester,
+                            onClose = {
+                                if (uiState.currentStreamUrl.isNullOrBlank()) {
+                                    exitPlayer()
+                                } else {
+                                    viewModel.onEvent(PlayerEvent.OnDismissSourcesPanel)
+                                }
+                            },
+                            onReload = { viewModel.onEvent(PlayerEvent.OnReloadSourceStreams) },
+                            onStreamSelected = { viewModel.onEvent(PlayerEvent.OnSourceStreamSelected(it)) },
+                            modifier = Modifier.align(Alignment.CenterEnd)
+                        )
+                    } else {
+                        StreamSourcesSidePanel(
+                            uiState = uiState,
+                            currentFilename = viewModel.playerStreamFilename(),
+                            streamsFocusRequester = sourceStreamsFocusRequester,
+                            onClose = {
+                                if (uiState.currentStreamUrl.isNullOrBlank()) {
+                                    exitPlayer()
+                                } else {
+                                    viewModel.onEvent(PlayerEvent.OnDismissSourcesPanel)
+                                }
+                            },
+                            onReload = { viewModel.onEvent(PlayerEvent.OnReloadSourceStreams) },
+                            onAddonFilterSelected = { viewModel.onEvent(PlayerEvent.OnSourceAddonFilterSelected(it)) },
+                            onStreamSelected = { viewModel.onEvent(PlayerEvent.OnSourceStreamSelected(it)) },
+                            onExpandStreams = { viewModel.controller.expandSourceFilteredStreamsIfNeeded() },
+                            modifier = Modifier.align(Alignment.CenterEnd)
+                        )
+                    }
                 }
             }
 
@@ -2891,7 +2911,15 @@ fun PlayerScreen(
                 },
                 onDismiss = { viewModel.onEvent(PlayerEvent.OnDismissTransientOverlay) },
                 onSkipAndHideAudioMuxSource = if (isAudioMuxSession && !uiState.isLive) {
-                    ({ viewModel.onEvent(PlayerEvent.OnErrorOtherSources) })
+                    ({
+                        viewModel.onEvent(PlayerEvent.OnDismissTransientOverlay)
+                        val next = com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.skipAndHideCurrentForNext()
+                        if (next != null) {
+                            viewModel.onEvent(PlayerEvent.OnSourceStreamSelected(next))
+                        } else {
+                            viewModel.onEvent(PlayerEvent.OnShowSourcesPanel)
+                        }
+                    })
                 } else {
                     null
                 },

@@ -2508,7 +2508,8 @@ internal fun PlayerRuntimeController.playNextEpisode(userInitiated: Boolean = fa
                 playerSettings.streamAutoPlayMode == StreamAutoPlayMode.MANUAL &&
                     (
                         playerSettings.streamAutoPlayNextEpisodeEnabled ||
-                            playerSettings.streamAutoPlayPreferBingeGroupForNextEpisode
+                            playerSettings.streamAutoPlayPreferBingeGroupForNextEpisode ||
+                            com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.isAutoPlayNextEpisodeActive()
                         )
             val bingeGroupOnlyManualMode =
                 shouldAutoSelectInManualMode &&
@@ -2651,6 +2652,19 @@ internal fun PlayerRuntimeController.playNextEpisode(userInitiated: Boolean = fa
                 com.nuvio.tv.core.player.serverFirstPick(allStreams, serverFirstNames) { own ->
                     selectWith(own, inputs.allowing(serverFirstNames))
                 }?.let { return it }
+                if (com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.isStreamingModeActive()) {
+                    val hiddenUrls = com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.hiddenSessionUrlsSnapshot()
+                    val ordered = com.nuvio.tv.audiomux.AudioMuxAutoPlayPicker.orderCandidates(allStreams, hiddenUrls)
+                    val picked = com.nuvio.tv.audiomux.AudioMuxAutoPlayPicker.selectBestStream(
+                        streams = allStreams,
+                        hiddenUrls = hiddenUrls,
+                        preferredBingeGroup = currentStreamBingeGroup
+                    )
+                    if (picked != null) {
+                        com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.setOrderedQueue(ordered, picked)
+                        return picked
+                    }
+                }
                 // A pick made for Manual mode tries the current add-on and service first.
                 return if (shouldAutoSelectInManualMode) {
                     pickSameSourceFirst(allStreams, currentSource, !sameSourceOnly, BusyHosts.app::isBusy, ::select)

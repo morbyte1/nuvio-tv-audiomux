@@ -5,32 +5,104 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 
 /**
- * Factory de LoadControl calibrado para estabilidade em TVs Android/Google TV com ~1 GB RAM
- * (ex.: TCL 43S5K Full HD 60 Hz) reproduzindo HLS do AudioMux (segmentos de 4s).
+ * Presets de buffer calibrados para reprodução HLS do AudioMux (segmentos de 4s)
+ * em TVs Android/Google TV (ex.: TCL 43S5K Full HD 60 Hz, ~1–1,5 GB RAM).
  *
- * Mantém buffer inicial (>1 segmento) e pós-rebuffer (2 segmentos completos) para evitar
- * ciclos de micro-rebuffer e dessincronização inicial, sem pressionar o heap em filmes longos.
+ * Nota: no Media3 `DefaultLoadControl`, `prioritizeTimeOverSizeThresholds = true`
+ * ignora `targetBufferBytes` apenas abaixo de `minBufferMs`. Por isso os presets
+ * elevam tanto `minBufferMs`/`maxBufferMs` quanto `targetBufferBytes` para superar
+ * o gargalo anterior (~16–20s com 28 MB em 1080p 10–15 Mbps).
+ */
+enum class AudioMuxBufferPreset(
+    val key: String,
+    val labelPtBr: String,
+    val summaryPtBr: String,
+    val minBufferMs: Int,
+    val maxBufferMs: Int,
+    val bufferForPlaybackMs: Int,
+    val bufferForPlaybackAfterRebufferMs: Int,
+    val backBufferMs: Int,
+    val targetBufferBytes: Int
+) {
+    BALANCED(
+        key = "balanced",
+        labelPtBr = "Equilibrado (52 MB)",
+        summaryPtBr = "40s–65s • início 8,5s • recomendado para TCL 43S5K",
+        minBufferMs = AudioMuxLoadControl.MIN_BUFFER_MS,
+        maxBufferMs = AudioMuxLoadControl.MAX_BUFFER_MS,
+        bufferForPlaybackMs = AudioMuxLoadControl.BUFFER_FOR_PLAYBACK_MS,
+        bufferForPlaybackAfterRebufferMs = AudioMuxLoadControl.BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS,
+        backBufferMs = AudioMuxLoadControl.BACK_BUFFER_MS,
+        targetBufferBytes = AudioMuxLoadControl.TARGET_BUFFER_BYTES
+    ),
+    HIGH(
+        key = "high",
+        labelPtBr = "Alto (72 MB)",
+        summaryPtBr = "50s–80s • início 9,5s • maior uso de memória",
+        minBufferMs = 50_000,
+        maxBufferMs = 80_000,
+        bufferForPlaybackMs = 9_500,
+        bufferForPlaybackAfterRebufferMs = 12_000,
+        backBufferMs = AudioMuxLoadControl.BACK_BUFFER_MS,
+        targetBufferBytes = 72 * 1024 * 1024
+    ),
+    MAX(
+        key = "max",
+        labelPtBr = "Máximo (96 MB)",
+        summaryPtBr = "60s–100s • início 10s • pode pressionar RAM em 1 GB",
+        minBufferMs = 60_000,
+        maxBufferMs = 100_000,
+        bufferForPlaybackMs = 10_000,
+        bufferForPlaybackAfterRebufferMs = 14_000,
+        backBufferMs = AudioMuxLoadControl.BACK_BUFFER_MS,
+        targetBufferBytes = 96 * 1024 * 1024
+    );
+
+    val targetBufferMb: Int
+        get() = targetBufferBytes / (1024 * 1024)
+
+    companion object {
+        val DEFAULT: AudioMuxBufferPreset = BALANCED
+
+        fun fromKey(raw: String?): AudioMuxBufferPreset {
+            val normalized = raw?.trim()?.lowercase().orEmpty()
+            return entries.firstOrNull { it.key == normalized } ?: DEFAULT
+        }
+    }
+}
+
+/**
+ * Factory de LoadControl calibrado para estabilidade em TVs Android/Google TV
+ * reproduzindo HLS do AudioMux (segmentos de 4s).
  */
 object AudioMuxLoadControl {
 
-    const val MIN_BUFFER_MS = 16_000
-    const val MAX_BUFFER_MS = 32_000
-    const val BUFFER_FOR_PLAYBACK_MS = 4_500
-    const val BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS = 8_000
+    const val MIN_BUFFER_MS = 40_000
+    const val MAX_BUFFER_MS = 65_000
+    const val BUFFER_FOR_PLAYBACK_MS = 8_500
+    const val BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS = 12_000
     const val BACK_BUFFER_MS = 2_000
-    const val TARGET_BUFFER_BYTES = 28 * 1024 * 1024 // 28 MB
+    const val TARGET_BUFFER_BYTES = 52 * 1024 * 1024 // 52 MB
+
+    val DEFAULT_PRESET: AudioMuxBufferPreset = AudioMuxBufferPreset.BALANCED
+
+    fun describePreset(preset: AudioMuxBufferPreset = DEFAULT_PRESET): String {
+        return "${preset.key} (${preset.minBufferMs / 1000}s-${preset.maxBufferMs / 1000}s, " +
+            "start=${preset.bufferForPlaybackMs}ms, rebuffer=${preset.bufferForPlaybackAfterRebufferMs}ms, " +
+            "${preset.targetBufferMb}MB target)"
+    }
 
     @OptIn(UnstableApi::class)
-    fun build(): DefaultLoadControl {
+    fun build(preset: AudioMuxBufferPreset = DEFAULT_PRESET): DefaultLoadControl {
         return DefaultLoadControl.Builder()
             .setBufferDurationsMs(
-                MIN_BUFFER_MS,
-                MAX_BUFFER_MS,
-                BUFFER_FOR_PLAYBACK_MS,
-                BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS
+                preset.minBufferMs,
+                preset.maxBufferMs,
+                preset.bufferForPlaybackMs,
+                preset.bufferForPlaybackAfterRebufferMs
             )
-            .setBackBuffer(BACK_BUFFER_MS, /* retainBackBufferFromKeyframe = */ false)
-            .setTargetBufferBytes(TARGET_BUFFER_BYTES)
+            .setBackBuffer(preset.backBufferMs, /* retainBackBufferFromKeyframe = */ false)
+            .setTargetBufferBytes(preset.targetBufferBytes)
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
     }

@@ -185,11 +185,157 @@ fun AudioMuxSetupScreen(
                 )
             }
 
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "Buffer do player (TCL 43S5K / Android TV)",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Medium,
+                    color = colors.TextPrimary
+                )
+                Text(
+                    text = state.bufferPreset.summaryPtBr,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = extendedColors.textSecondary
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AudioMuxBufferPreset.entries.forEach { preset ->
+                        SettingsDialogActionButton(
+                            text = preset.labelPtBr,
+                            primary = state.bufferPreset == preset,
+                            onClick = { viewModel.onBufferPresetSelected(preset) }
+                        )
+                    }
+                }
+            }
+
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "Experiência de reprodução",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Medium,
+                    color = colors.TextPrimary
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SettingsDialogActionButton(
+                        text = if (state.streamingModeEnabled) "Modo Streaming: Ativo" else "Modo Streaming: Manual",
+                        primary = state.streamingModeEnabled,
+                        onClick = viewModel::onToggleStreamingMode
+                    )
+                    SettingsDialogActionButton(
+                        text = if (state.autoPlayNextEpisode) "Próximo episódio: Auto" else "Próximo episódio: Manual",
+                        primary = state.autoPlayNextEpisode,
+                        onClick = viewModel::onToggleAutoPlayNextEpisode
+                    )
+                }
+            }
+
             state.healthStatus?.let { health ->
                 AudioMuxHealthDiagnosticsCard(
                     health = health,
                     modifier = Modifier.fillMaxWidth()
                 )
+            }
+
+            val integrationsSummary = AudioMuxIntegrationsStatus.summarizePtBr(
+                AudioMuxIntegrationsStatus.fromBuildConfig()
+            )
+            Text(
+                text = integrationsSummary,
+                style = MaterialTheme.typography.bodySmall,
+                color = extendedColors.textTertiary
+            )
+
+            if (state.tvApiSupported) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val cachesSuffix = state.readyCachesCount?.let { " • Caches prontos: $it" }.orEmpty()
+                    Text(
+                        text = "Perfil no servidor (/u/${state.clientId.ifBlank { "default" }})$cachesSuffix",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Medium,
+                        color = colors.TextPrimary
+                    )
+                    if (state.tvApiPairingRequired && !state.tvApiPaired) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            SettingsDialogActionButton(
+                                text = state.pairingCode?.let { "Código: $it" } ?: "Gerar código de pareamento",
+                                primary = state.pairingCode == null,
+                                onClick = viewModel::startTvPairing
+                            )
+                            if (state.pairingCode != null) {
+                                SettingsDialogActionButton(
+                                    text = "Verificar aprovação",
+                                    primary = true,
+                                    onClick = viewModel::checkTvPairing
+                                )
+                            }
+                        }
+                    } else {
+                        state.deviceProfile?.let { profile ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                SettingsDialogActionButton(
+                                    text = if (profile.allows4k) "Resolução: até 4K" else "Resolução: até 1080p",
+                                    primary = !profile.allows4k,
+                                    onClick = {
+                                        val nextRes = if (profile.allows4k) {
+                                            listOf("1080p", "720p")
+                                        } else {
+                                            listOf("2160p", "1080p", "720p")
+                                        }
+                                        viewModel.updateRemoteProfile(allowedResolutions = nextRes)
+                                    }
+                                )
+                                SettingsDialogActionButton(
+                                    text = if (profile.smartPlayEnabled) "Smart Play: On" else "Smart Play: Off",
+                                    primary = profile.smartPlayEnabled,
+                                    onClick = { viewModel.updateRemoteProfile(smartPlayEnabled = !profile.smartPlayEnabled) }
+                                )
+                                SettingsDialogActionButton(
+                                    text = if (profile.twoUsersMode) "2 Pessoas: On" else "2 Pessoas: Off",
+                                    primary = profile.twoUsersMode,
+                                    onClick = { viewModel.updateRemoteProfile(twoUsersMode = !profile.twoUsersMode) }
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                SettingsDialogActionButton(
+                                    text = if (profile.includeOriginalTracks) "Faixa Original: On" else "Faixa Original: Off",
+                                    primary = profile.includeOriginalTracks,
+                                    onClick = {
+                                        viewModel.updateRemoteProfile(includeOriginalTracks = !profile.includeOriginalTracks)
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             state.feedbackMessage?.let { message ->
