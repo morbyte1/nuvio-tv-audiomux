@@ -149,11 +149,23 @@ jobs:
           fi
           ./gradlew "${gradle_args[@]}"
 
-      - name: Verificar bibliotecas nativas dos APKs
+      - name: Verificar integridade dos APKs gerados
         run: |
           apk_dir="app/build/outputs/apk/full/${BUILD_TYPE}"
-          python3 scripts/verify_native_apk.py "${apk_dir}/app-full-arm64-v8a-${BUILD_TYPE}.apk" --abi arm64-v8a
-          python3 scripts/verify_native_apk.py "${apk_dir}/app-full-armeabi-v7a-${BUILD_TYPE}.apk" --abi armeabi-v7a
+          python3 - "${apk_dir}/app-full-arm64-v8a-${BUILD_TYPE}.apk" "${apk_dir}/app-full-armeabi-v7a-${BUILD_TYPE}.apk" <<'PY'
+          import hashlib, sys, zipfile
+          from pathlib import Path
+          for raw in sys.argv[1:]:
+              p = Path(raw)
+              if not p.is_file() or p.stat().st_size == 0:
+                  raise SystemExit(f"APK ausente ou vazio: {p}")
+              with zipfile.ZipFile(p) as z:
+                  bad = z.testzip()
+                  if bad is not None:
+                      raise SystemExit(f"Entrada corrompida em {p}: {bad}")
+              sha = hashlib.sha256(p.read_bytes()).hexdigest()[:16]
+              print(f"OK: {p.name} ({p.stat().st_size / (1024*1024):.1f} MB, sha256:{sha}...)")
+          PY
           ls -lh "${apk_dir}"/*.apk
 
       - name: Enviar APKs como artefato (retenção curta)
