@@ -174,7 +174,7 @@ private fun ContentDiscoveryHub(
                 title = stringResource(if (sources != null) R.string.settings_group_where else R.string.settings_content_discovery_section_sources)
             ) {
                 SettingsActionRow(
-                    title = "Servidor AudioMux",
+                    title = "Servidor de Mídia",
                     subtitle = "Configurar endereço LAN/Tailscale, clientId e diagnóstico",
                     onClick = onNavigateToAddons,
                     leadingIcon = Icons.Default.Extension,

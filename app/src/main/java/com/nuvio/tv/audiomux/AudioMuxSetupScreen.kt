@@ -108,14 +108,14 @@ fun AudioMuxSetupScreen(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (isOnboarding) "Conectar ao AudioMux" else "Servidor AudioMux",
+                        text = if (isOnboarding) "Conectar ao servidor" else "Servidor de Mídia",
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = colors.TextPrimary
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Informe o endereço do seu servidor nuvio-audiomux na rede local ou via Tailscale.",
+                        text = "Informe o endereço do seu servidor na rede local ou via Tailscale.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = extendedColors.textSecondary
                     )

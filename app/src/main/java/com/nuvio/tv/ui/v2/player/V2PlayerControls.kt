@@ -45,7 +45,7 @@ import com.nuvio.tv.ui.screens.player.*
 import com.nuvio.tv.ui.v2.appearance.LocalV2Appearance
 import com.nuvio.tv.ui.v2.components.*
 
-enum class V2PlayerControl { INFO, STATS, AUDIO, SUBTITLES, SOURCES, DISC_TITLES, EPISODES, CHAPTERS, RESTART, MORE, SPEED, ASPECT, EXTERNAL, ENGINE, REPORT }
+enum class V2PlayerControl { INFO, STATS, AUDIO, SUBTITLES, SOURCES, NEXT_SOURCE, DISC_TITLES, EPISODES, CHAPTERS, RESTART, MORE, SPEED, ASPECT, EXTERNAL, ENGINE, REPORT }
 
 /** Owned by PlayerScreen, so requesters survive a utility panel replacing the control deck. */
 @Stable
@@ -67,7 +67,8 @@ data class V2PlayerActions(
     val watchElsewhere: () -> Unit = {},
     val chapters: () -> Unit = {},
     val discTitles: () -> Unit = {},
-    val subtitlesHold: (() -> Unit)? = null
+    val subtitlesHold: (() -> Unit)? = null,
+    val nextSource: (() -> Unit)? = null
 )
 
 private data class Utility(val id: V2PlayerControl, val icon: ImageVector, val label: String, val action: () -> Unit, val panel: Boolean = false, val enabled: Boolean = true, val hold: (() -> Unit)? = null)
@@ -101,6 +102,9 @@ fun V2PlayerControls(
         if (uiState.audioTracks.isNotEmpty()) add(Utility(V2PlayerControl.AUDIO, Icons.Default.Speaker, stringResource(R.string.cd_audio_tracks), actions.audio, true))
         if (uiState.subtitleTracks.isNotEmpty() || uiState.addonSubtitles.isNotEmpty()) add(Utility(V2PlayerControl.SUBTITLES, Icons.Default.Subtitles, stringResource(R.string.cd_subtitles), actions.subtitles, true, hold = actions.subtitlesHold))
         add(Utility(V2PlayerControl.SOURCES, Icons.Default.Cloud, stringResource(R.string.cd_sources), actions.sources, true))
+        actions.nextSource?.let { goNextSource ->
+            add(Utility(V2PlayerControl.NEXT_SOURCE, Icons.Default.SkipNext, "Próxima fonte", goNextSource))
+        }
         if (uiState.offersDiscTitles) add(Utility(V2PlayerControl.DISC_TITLES, Icons.Default.Album, stringResource(R.string.player_disc_titles), actions.discTitles))
         if (uiState.currentSeason != null && uiState.currentEpisode != null) add(Utility(V2PlayerControl.EPISODES, Icons.AutoMirrored.Filled.List, stringResource(R.string.player_pill_episodes), actions.episodes, true))
         if (uiState.chapters.isNotEmpty()) add(Utility(V2PlayerControl.CHAPTERS, Icons.Default.Bookmarks, stringResource(R.string.player_chapters), actions.chapters, true))

@@ -70,7 +70,10 @@ fun AudioMuxInPlayerSourcesPanel(
     onClose: () -> Unit,
     onReload: () -> Unit,
     onStreamSelected: (Stream) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    title: String = "Fontes",
+    subtitle: String = "Mantém o minuto atual",
+    onNextSource: (() -> Unit)? = null
 ) {
     val colors = NuvioTheme.colors
     val extendedColors = NuvioTheme.extendedColors
@@ -118,13 +121,13 @@ fun AudioMuxInPlayerSourcesPanel(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Trocar fonte",
+                    text = title,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = colors.TextPrimary
                 )
                 Text(
-                    text = "Mantém o minuto atual",
+                    text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = extendedColors.textSecondary
                 )
@@ -133,6 +136,16 @@ fun AudioMuxInPlayerSourcesPanel(
                 SettingsDialogActionButton(text = "Atualizar", onClick = onReload)
                 SettingsDialogActionButton(text = "Fechar", onClick = onClose)
             }
+        }
+
+        if (onNextSource != null && classified.size > 1) {
+            Spacer(modifier = Modifier.height(NuvioTheme.spacing.xs))
+            SettingsDialogActionButton(
+                text = "Próxima fonte",
+                primary = true,
+                onClick = onNextSource,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
 
         Spacer(modifier = Modifier.height(NuvioTheme.spacing.sm))

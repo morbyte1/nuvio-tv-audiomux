@@ -82,6 +82,38 @@ class AudioMuxSessionQueue @Inject constructor() {
         return candidate
     }
 
+    /**
+     * Retorna a próxima fonte visível seguindo exatamente a ordem da lista a partir da fonte atual.
+     * Uso manual no player: não tem limite de 3 tentativas e volta ao topo ao chegar no fim.
+     */
+    fun nextManualSource(
+        fallbackOrderedStreams: List<Stream> = emptyList(),
+        currentUrl: String? = currentStreamUrl
+    ): Stream? {
+        val queue = if (orderedStreams.isNotEmpty()) orderedStreams else fallbackOrderedStreams
+        if (queue.isEmpty()) return null
+        val visible = queue.filter { stream ->
+            val url = stream.url?.trim().orEmpty()
+            url.isNotBlank() && !isHidden(url)
+        }
+        if (visible.isEmpty()) return null
+
+        val target = currentUrl?.trim()
+        val next = if (target.isNullOrBlank()) {
+            visible.first()
+        } else {
+            val currentIdx = visible.indexOfFirst { it.url?.trim() == target }
+            when {
+                currentIdx < 0 -> visible.first()
+                currentIdx + 1 < visible.size -> visible[currentIdx + 1]
+                visible.size > 1 -> visible.first()
+                else -> return null
+            }
+        }
+        currentStreamUrl = next.url
+        return next
+    }
+
     fun clearSession() {
         hiddenUrls.clear()
         failedUrls.clear()

@@ -67,4 +67,33 @@ class AudioMuxSessionQueueTest {
         val candidate = queue.nextFailoverCandidate()
         assertEquals(s3.url, candidate?.url)
     }
+
+    @Test
+    fun `nextManualSource segue ordem exata da lista sem limite de 3 cliques e faz wrap`() {
+        val queue = AudioMuxSessionQueue()
+        val s1 = fakeStream("http://srv/proxy/hls/1/master.m3u8", "S1")
+        val s2 = fakeStream("http://srv/proxy/hls/2/master.m3u8", "S2")
+        val s3 = fakeStream("http://srv/proxy/hls/3/master.m3u8", "S3")
+        val s4 = fakeStream("http://srv/proxy/hls/4/master.m3u8", "S4")
+        val s5 = fakeStream("http://srv/proxy/hls/5/master.m3u8", "S5")
+
+        queue.setQueue(listOf(s1, s2, s3, s4, s5), selected = s1)
+        queue.hideForSession(s3.url)
+
+        assertEquals(s2.url, queue.nextManualSource()?.url)
+        assertEquals(s4.url, queue.nextManualSource()?.url) // pulou s3 oculta
+        assertEquals(s5.url, queue.nextManualSource()?.url)
+        assertEquals(s1.url, queue.nextManualSource()?.url) // wrap após último
+        assertEquals(s2.url, queue.nextManualSource()?.url) // sem limite de 3 tentativas
+    }
+
+    @Test
+    fun `nextManualSource usa fallback ordenado quando fila ainda esta vazia`() {
+        val queue = AudioMuxSessionQueue()
+        val s1 = fakeStream("http://srv/proxy/hls/1/master.m3u8", "S1")
+        val s2 = fakeStream("http://srv/proxy/hls/2/master.m3u8", "S2")
+
+        val next = queue.nextManualSource(fallbackOrderedStreams = listOf(s1, s2), currentUrl = s1.url)
+        assertEquals(s2.url, next?.url)
+    }
 }

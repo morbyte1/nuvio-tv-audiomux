@@ -353,7 +353,7 @@ class AudioMuxSetupViewModel @Inject constructor(
         if (normalizedPrimary.isBlank() && normalizedFallback.isBlank()) {
             _uiState.update {
                 it.copy(
-                    feedbackMessage = "Informe a URL do servidor AudioMux (ex.: http://192.168.1.50:7000).",
+                    feedbackMessage = "Informe a URL do servidor (ex.: http://192.168.1.50:7000).",
                     feedbackIsError = true
                 )
             }

@@ -1931,14 +1931,29 @@ fun PlayerScreen(
         // Controls remain above that window, preserving the existing overlay ordering.
         val certificateQuestion = uiState.certificateQuestion.matching(uiState.error)
         val audioMuxStatus by com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.statusMessage.collectAsState()
-        val audioMuxActiveUrl = com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.lastActiveUrl
-        val isAudioMuxSession = audioMuxActiveUrl != null
+        val audioMuxActiveUrl by com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.activeUrl.collectAsState()
+        val isAudioMuxSession = audioMuxActiveUrl != null ||
+            com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.isAudioMuxStreamUrl(uiState.currentStreamUrl) ||
+            com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.isServerConfigured()
+        val goToNextSourceInOrder: () -> Unit = {
+            val raw = uiState.sourceAllStreams.ifEmpty { uiState.sourceFilteredStreams }
+            val next = com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.nextSourceInOrder(
+                fallbackRawStreams = raw,
+                currentUrl = uiState.currentStreamUrl ?: audioMuxActiveUrl
+            )
+            if (next != null) {
+                viewModel.onEvent(PlayerEvent.OnSourceStreamSelected(next))
+            } else {
+                viewModel.onEvent(PlayerEvent.OnReloadSourceStreams)
+                viewModel.onEvent(PlayerEvent.OnShowSourcesPanel)
+            }
+        }
         val shouldPollAudioMuxStatus = isAudioMuxSession && uiState.error == null &&
             !postPlayRecommendationState.isVisible &&
             (uiState.showLoadingOverlay || uiState.isBuffering)
         com.nuvio.tv.audiomux.AudioMuxBackendStatusPoller(
             active = shouldPollAudioMuxStatus,
-            streamUrl = audioMuxActiveUrl
+            streamUrl = audioMuxActiveUrl ?: uiState.currentStreamUrl
         )
         Box(Modifier.fillMaxSize().zIndex(3f).hdrOverlayDim(dimHdr)) {
             if (isAudioMuxSession && !audioMuxStatus.isNullOrBlank() && uiState.error == null &&
@@ -2538,6 +2553,7 @@ fun PlayerScreen(
                     onShowEpisodesPanel = { viewModel.onEvent(PlayerEvent.OnShowEpisodesPanel) },
                     onShowChaptersPanel = { viewModel.onEvent(PlayerEvent.OnShowChaptersPanel) },
                     onShowSourcesPanel = { viewModel.onEvent(PlayerEvent.OnShowSourcesPanel) },
+                    onNextAudioMuxSource = if (isAudioMuxSession && !uiState.isLive) goToNextSourceInOrder else null,
                     onShowAudioDialog = { viewModel.onEvent(PlayerEvent.OnShowAudioOverlay) },
                     onShowSubtitleDialog = { viewModel.onEvent(PlayerEvent.OnShowSubtitleOverlay) },
                     onHoldSubtitles = holdSubtitles,
@@ -2713,22 +2729,38 @@ fun PlayerScreen(
                 )
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
-                    EpisodesSidePanel(
-                        uiState = uiState,
-                        episodesFocusRequester = episodesFocusRequester,
-                        streamsFocusRequester = streamsFocusRequester,
-                        onClose = { viewModel.onEvent(PlayerEvent.OnDismissEpisodesPanel) },
-                        onBackToEpisodes = { viewModel.onEvent(PlayerEvent.OnBackFromEpisodeStreams) },
-                        onReloadEpisodeStreams = { viewModel.onEvent(PlayerEvent.OnReloadEpisodeStreams) },
-                        onSeasonSelected = { viewModel.onEvent(PlayerEvent.OnEpisodeSeasonSelected(it)) },
-                        onAddonFilterSelected = { viewModel.onEvent(PlayerEvent.OnEpisodeAddonFilterSelected(it)) },
-                        onEpisodeSelected = { viewModel.onEvent(PlayerEvent.OnEpisodeSelected(it)) },
-                        onEpisodeManualPlay = {
-                            viewModel.onEvent(PlayerEvent.OnEpisodeSelected(it, manualSelection = true))
-                        },
-                        onStreamSelected = { viewModel.onEvent(PlayerEvent.OnEpisodeStreamSelected(it)) },
-                        modifier = Modifier.align(Alignment.CenterEnd)
-                    )
+                    if (isAudioMuxSession && uiState.showEpisodeStreams) {
+                        com.nuvio.tv.audiomux.AudioMuxInPlayerSourcesPanel(
+                            rawStreams = uiState.episodeAllStreams.ifEmpty { uiState.episodeFilteredStreams },
+                            currentStreamUrl = uiState.currentStreamUrl,
+                            isLoading = uiState.isLoadingEpisodeStreams,
+                            error = uiState.episodeStreamsError,
+                            focusRequester = streamsFocusRequester,
+                            title = "Fontes do episódio",
+                            subtitle = "Escolha uma fonte para este episódio",
+                            onClose = { viewModel.onEvent(PlayerEvent.OnBackFromEpisodeStreams) },
+                            onReload = { viewModel.onEvent(PlayerEvent.OnReloadEpisodeStreams) },
+                            onStreamSelected = { viewModel.onEvent(PlayerEvent.OnEpisodeStreamSelected(it)) },
+                            modifier = Modifier.align(Alignment.CenterEnd)
+                        )
+                    } else {
+                        EpisodesSidePanel(
+                            uiState = uiState,
+                            episodesFocusRequester = episodesFocusRequester,
+                            streamsFocusRequester = streamsFocusRequester,
+                            onClose = { viewModel.onEvent(PlayerEvent.OnDismissEpisodesPanel) },
+                            onBackToEpisodes = { viewModel.onEvent(PlayerEvent.OnBackFromEpisodeStreams) },
+                            onReloadEpisodeStreams = { viewModel.onEvent(PlayerEvent.OnReloadEpisodeStreams) },
+                            onSeasonSelected = { viewModel.onEvent(PlayerEvent.OnEpisodeSeasonSelected(it)) },
+                            onAddonFilterSelected = { viewModel.onEvent(PlayerEvent.OnEpisodeAddonFilterSelected(it)) },
+                            onEpisodeSelected = { viewModel.onEvent(PlayerEvent.OnEpisodeSelected(it)) },
+                            onEpisodeManualPlay = {
+                                viewModel.onEvent(PlayerEvent.OnEpisodeSelected(it, manualSelection = true))
+                            },
+                            onStreamSelected = { viewModel.onEvent(PlayerEvent.OnEpisodeStreamSelected(it)) },
+                            modifier = Modifier.align(Alignment.CenterEnd)
+                        )
+                    }
                 }
             }
 
@@ -2802,6 +2834,7 @@ fun PlayerScreen(
                             },
                             onReload = { viewModel.onEvent(PlayerEvent.OnReloadSourceStreams) },
                             onStreamSelected = { viewModel.onEvent(PlayerEvent.OnSourceStreamSelected(it)) },
+                            onNextSource = if (!uiState.isLive) goToNextSourceInOrder else null,
                             modifier = Modifier.align(Alignment.CenterEnd)
                         )
                     } else {
@@ -3845,6 +3878,7 @@ private fun PlayerControlsOverlay(
     onShowEpisodesPanel: () -> Unit,
     onShowChaptersPanel: () -> Unit,
     onShowSourcesPanel: () -> Unit,
+    onNextAudioMuxSource: (() -> Unit)? = null,
     onShowAudioDialog: () -> Unit,
     onShowSubtitleDialog: () -> Unit,
     onHoldSubtitles: () -> Unit,
@@ -3945,7 +3979,8 @@ private fun PlayerControlsOverlay(
                 aspect = onToggleAspectRatio, engine = requestEngineSwitch, report = onReportPlaybackIssue,
                 more = onToggleMoreActions, external = onOpenInExternalPlayer, info = onShowStreamInfo,
                 stats = onTogglePlaybackStats, interaction = onResetHideTimer, hide = onHideControls,
-                discTitles = onShowDiscTitles
+                discTitles = onShowDiscTitles,
+                nextSource = onNextAudioMuxSource
             ), reportCodeVisible, playerBadges, onTitleBlockChanged
         )
         return
@@ -4176,6 +4211,16 @@ private fun PlayerControlsOverlay(
                             onUpKey = onHideControls,
                             onFocused = onResetHideTimer
                         )
+                        if (onNextAudioMuxSource != null) {
+                            ControlButton(
+                                icon = Icons.Default.SkipNext,
+                                contentDescription = "Próxima fonte",
+                                onClick = onNextAudioMuxSource,
+                                downFocusRequester = progressBarFocusRequester,
+                                onUpKey = onHideControls,
+                                onFocused = onResetHideTimer
+                            )
+                        }
                         // In the main row: a disc's extras are easy to miss behind the more-actions button.
                         if (uiState.offersDiscTitles) {
                             ControlButton(

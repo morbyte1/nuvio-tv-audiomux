@@ -246,7 +246,7 @@ internal fun AudioSelectionOverlay(
             if (audioMuxSyncUrl != null) {
                 Spacer(modifier = Modifier.height(NuvioTheme.spacing.xs))
                 PanelActionRow(
-                    label = "Controles AudioMux (TV)",
+                    label = "Controles avançados (TV)",
                     onClick = {
                         onDismiss()
                         showAudioMuxLiveControls = true

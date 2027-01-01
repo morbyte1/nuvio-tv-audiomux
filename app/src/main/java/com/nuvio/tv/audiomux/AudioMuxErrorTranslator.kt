@@ -6,11 +6,11 @@ package com.nuvio.tv.audiomux
  */
 object AudioMuxErrorTranslator {
 
-    const val MSG_OPENING = "Preparando vídeo + áudio PT-BR..."
+    const val MSG_OPENING = "Carregando..."
     const val MSG_SEGMENT_WAIT_503 = "Gerando próximo trecho no servidor..."
     const val MSG_SESSION_EXPIRED_404 = "Sessão expirada. Atualizando fontes..."
     const val MSG_SOURCE_BLOCKED_410 = "Esta fonte foi bloqueada para este título."
-    const val MSG_SERVER_OFFLINE = "Servidor AudioMux offline na rede."
+    const val MSG_SERVER_OFFLINE = "Servidor offline na rede."
     const val MSG_SOURCE_FAILED_NEXT = "Falha nesta fonte — tentando a próxima..."
     const val MSG_FAILOVER_LIMIT = "Não foi possível reproduzir após tentar várias fontes."
     const val MSG_SKIPPED_SESSION = "Fonte pulada e ocultada nesta sessão."

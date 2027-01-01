@@ -32,7 +32,7 @@ data class AudioMuxHealthStatus(
         get() = online && (!ok || status.equals("degraded", ignoreCase = true) || !ffmpegAvailable || !ffprobeAvailable)
 
     fun summaryPtBr(): String = when {
-        !online -> errorMessage ?: "Servidor AudioMux offline ou inacessível."
+        !online -> errorMessage ?: "Servidor offline ou inacessível."
         isDegraded -> buildString {
             append("Online (degradado)")
             if (!ffmpegAvailable || !ffprobeAvailable) append(" • FFmpeg indisponível")
@@ -65,7 +65,7 @@ class AudioMuxHealthClient @Inject constructor() {
         if (normalized.isBlank()) {
             return@withContext AudioMuxHealthStatus(
                 online = false,
-                errorMessage = "URL do servidor AudioMux não configurada."
+                errorMessage = "URL do servidor não configurada."
             )
         }
         val healthUrl = "$normalized/health"
@@ -106,7 +106,7 @@ class AudioMuxHealthClient @Inject constructor() {
             AudioMuxHealthStatus(
                 online = false,
                 checkedUrl = normalized,
-                errorMessage = "Servidor AudioMux offline na rede."
+                errorMessage = "Servidor offline na rede."
             )
         }
     }

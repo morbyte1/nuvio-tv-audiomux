@@ -83,7 +83,7 @@ fun AudioMuxSyncQrDialog(
             qrBitmap?.let { bitmap ->
                 Image(
                     bitmap = bitmap,
-                    contentDescription = "QR Code para sincronia de áudio AudioMux",
+                    contentDescription = "QR Code para sincronia de áudio",
                     modifier = Modifier
                         .background(Color.White, RoundedCornerShape(NuvioTheme.radii.sm))
                         .padding(6.dp)
@@ -176,7 +176,7 @@ fun AudioMuxHealthDiagnosticsCard(
 
         if (!health.online) {
             Text(
-                text = health.errorMessage ?: "Servidor AudioMux offline na rede.",
+                text = health.errorMessage ?: "Servidor offline na rede.",
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.Error
             )

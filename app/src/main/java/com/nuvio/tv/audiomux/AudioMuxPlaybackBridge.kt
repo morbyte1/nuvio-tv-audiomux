@@ -24,6 +24,9 @@ object AudioMuxPlaybackBridge {
     private val _statusStage = MutableStateFlow<String?>(null)
     val statusStage: StateFlow<String?> = _statusStage.asStateFlow()
 
+    private val _activeUrl = MutableStateFlow<String?>(null)
+    val activeUrl: StateFlow<String?> = _activeUrl.asStateFlow()
+
     @Volatile
     private var lastBackendStatusAtMs: Long = 0L
 
@@ -74,9 +77,29 @@ object AudioMuxPlaybackBridge {
         autoPlayNextEpisode = autoPlayNext
     }
 
+    fun isServerConfigured(): Boolean = serverConfigured
+
     fun isStreamingModeActive(): Boolean = serverConfigured && streamingModeEnabled
 
     fun isAutoPlayNextEpisodeActive(): Boolean = serverConfigured && autoPlayNextEpisode
+
+    fun nextSourceInOrder(
+        fallbackRawStreams: List<Stream>,
+        currentUrl: String?
+    ): Stream? {
+        val fallbackOrdered = AudioMuxAutoPlayPicker.orderCandidates(
+            streams = fallbackRawStreams,
+            hiddenUrls = hiddenSessionUrlsSnapshot()
+        )
+        val queue = sessionQueue
+        return if (queue != null) {
+            queue.nextManualSource(fallbackOrderedStreams = fallbackOrdered, currentUrl = currentUrl)
+        } else {
+            val local = AudioMuxSessionQueue()
+            local.setQueue(fallbackOrdered)
+            local.nextManualSource(fallbackOrderedStreams = fallbackOrdered, currentUrl = currentUrl)
+        }
+    }
 
     fun bindSessionQueue(queue: AudioMuxSessionQueue) {
         sessionQueue = queue
@@ -166,11 +189,13 @@ object AudioMuxPlaybackBridge {
     fun noteStreamStarted(url: String?) {
         if (isAudioMuxStreamUrl(url)) {
             lastActiveUrl = url
+            _activeUrl.value = url
             lastBackendStatusAtMs = 0L
             _statusStage.value = null
             _statusMessage.value = AudioMuxErrorTranslator.MSG_OPENING
         } else {
             lastActiveUrl = null
+            _activeUrl.value = null
             lastBackendStatusAtMs = 0L
             _statusStage.value = null
             _statusMessage.value = null

@@ -54,7 +54,7 @@ fun AudioMuxLiveControlsDialog(
         if (originUrl == null || hlsToken == null) {
             isLoading = false
             notSupported = true
-            statusMessage = "Disponível apenas durante reprodução HLS do AudioMux."
+            statusMessage = "Disponível apenas durante reprodução HLS."
             return
         }
         scope.launch {
@@ -68,7 +68,7 @@ fun AudioMuxLiveControlsDialog(
                 }
                 AudioMuxTvApiResult.PairingRequired -> {
                     needsPairing = true
-                    statusMessage = "Pareie esta TV em Configurações → Servidor AudioMux para usar controles remotos."
+                    statusMessage = "Pareie esta TV em Configurações → Servidor de Mídia para usar controles remotos."
                 }
                 AudioMuxTvApiResult.NotSupported -> {
                     notSupported = true
@@ -138,7 +138,7 @@ fun AudioMuxLiveControlsDialog(
 
     NuvioDialog(
         onDismiss = onDismiss,
-        title = "Controles AudioMux",
+        title = "Controles do servidor",
         subtitle = "Ajuste sincronia, áudio, legenda ou bloqueie fonte ruim direto da TV."
     ) {
         if (isLoading) {

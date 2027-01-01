@@ -146,7 +146,7 @@ class AudioMuxTvApiClient(
 
     suspend fun startPairing(
         serverUrl: String,
-        deviceName: String = "AudioMux TV"
+        deviceName: String = "Nuvio Arc"
     ): AudioMuxTvApiResult<AudioMuxTvPairingStart> {
         val base = baseUrl(serverUrl)
         if (base.isBlank()) return AudioMuxTvApiResult.Error("Servidor não configurado.")
