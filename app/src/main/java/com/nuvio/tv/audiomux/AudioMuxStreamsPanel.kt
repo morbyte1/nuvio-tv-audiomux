@@ -296,7 +296,7 @@ private fun AudioMuxStreamCard(
             val detail = item.stream.title ?: item.stream.description
             if (!detail.isNullOrBlank()) {
                 Text(
-                    text = detail.replace('\n', ' • '),
+                    text = detail.replace("\n", " • "),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.TextSecondary,
                     maxLines = 2,

@@ -3,7 +3,6 @@ package com.nuvio.tv.audiomux
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
-import androidx.media3.exoplayer.LoadControl
 
 /**
  * Factory de LoadControl enxuto calibrado para TVs Android/Google TV com ~1 GB RAM
@@ -21,7 +20,7 @@ object AudioMuxLoadControl {
     const val TARGET_BUFFER_BYTES = 24 * 1024 * 1024 // 24 MB
 
     @OptIn(UnstableApi::class)
-    fun build(): LoadControl {
+    fun build(): DefaultLoadControl {
         return DefaultLoadControl.Builder()
             .setBufferDurationsMs(
                 MIN_BUFFER_MS,
