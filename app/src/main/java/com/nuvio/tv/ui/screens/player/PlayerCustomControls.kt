@@ -64,26 +64,28 @@ internal class PlayerCustomFocusState {
 }
 
 @Composable
-internal fun playerControlLabel(action: PlayerControlAction, playing: Boolean = false): String = stringResource(when (action) {
-    PlayerControlAction.PLAY_PAUSE -> if (playing) R.string.player_pill_pause else R.string.player_pill_play
-    PlayerControlAction.RESTART -> R.string.player_pill_restart
-    PlayerControlAction.EPISODES -> R.string.player_pill_episodes
-    PlayerControlAction.CHAPTERS -> R.string.player_chapters
-    PlayerControlAction.NEXT_EPISODE -> R.string.player_pill_next_episode
-    PlayerControlAction.STATS -> R.string.cd_playback_stats
-    PlayerControlAction.AUDIO -> R.string.cd_audio_tracks
-    PlayerControlAction.SUBTITLES -> R.string.cd_subtitles
-    PlayerControlAction.SOURCES -> R.string.cd_sources
-    PlayerControlAction.MORE -> R.string.player_more_short
-    PlayerControlAction.SPEED -> R.string.cd_playback_speed
-    PlayerControlAction.ASPECT -> R.string.cd_aspect_ratio
-    PlayerControlAction.EXTERNAL -> R.string.cd_open_external_player
-    PlayerControlAction.WATCH_ELSEWHERE -> R.string.film_share_title
-    PlayerControlAction.ENGINE -> R.string.cd_switch_player_engine
-    PlayerControlAction.REPORT -> R.string.player_report_issue
-    PlayerControlAction.WATCH_PARTY -> R.string.party_title
-    PlayerControlAction.INFO -> R.string.cd_stream_info
-})
+internal fun playerControlLabel(action: PlayerControlAction, playing: Boolean = false): String = when (action) {
+    PlayerControlAction.PLAY_PAUSE -> stringResource(if (playing) R.string.player_pill_pause else R.string.player_pill_play)
+    PlayerControlAction.RESTART -> stringResource(R.string.player_pill_restart)
+    PlayerControlAction.EPISODES -> stringResource(R.string.player_pill_episodes)
+    PlayerControlAction.CHAPTERS -> stringResource(R.string.player_chapters)
+    PlayerControlAction.NEXT_EPISODE -> stringResource(R.string.player_pill_next_episode)
+    PlayerControlAction.STATS -> stringResource(R.string.cd_playback_stats)
+    PlayerControlAction.AUDIO -> stringResource(R.string.cd_audio_tracks)
+    PlayerControlAction.SUBTITLES -> stringResource(R.string.cd_subtitles)
+    PlayerControlAction.SOURCES -> stringResource(R.string.cd_sources)
+    PlayerControlAction.NEXT_SOURCE -> "Próxima fonte"
+    PlayerControlAction.AUTO_SYNC -> "Auto-Sync"
+    PlayerControlAction.MORE -> stringResource(R.string.player_more_short)
+    PlayerControlAction.SPEED -> stringResource(R.string.cd_playback_speed)
+    PlayerControlAction.ASPECT -> stringResource(R.string.cd_aspect_ratio)
+    PlayerControlAction.EXTERNAL -> stringResource(R.string.cd_open_external_player)
+    PlayerControlAction.WATCH_ELSEWHERE -> stringResource(R.string.film_share_title)
+    PlayerControlAction.ENGINE -> stringResource(R.string.cd_switch_player_engine)
+    PlayerControlAction.REPORT -> stringResource(R.string.player_report_issue)
+    PlayerControlAction.WATCH_PARTY -> stringResource(R.string.party_title)
+    PlayerControlAction.INFO -> stringResource(R.string.cd_stream_info)
+}
 
 internal fun playerControlIcon(action: PlayerControlAction, playing: Boolean): ImageVector = when (action) {
     PlayerControlAction.PLAY_PAUSE -> if (playing) Icons.Default.Pause else Icons.Default.PlayArrow
@@ -95,6 +97,8 @@ internal fun playerControlIcon(action: PlayerControlAction, playing: Boolean): I
     PlayerControlAction.AUDIO -> Icons.Default.Speaker
     PlayerControlAction.SUBTITLES -> Icons.Default.Subtitles
     PlayerControlAction.SOURCES -> Icons.Default.Cloud
+    PlayerControlAction.NEXT_SOURCE -> Icons.Default.SkipNext
+    PlayerControlAction.AUTO_SYNC -> Icons.Default.Sync
     PlayerControlAction.MORE -> Icons.Default.MoreHoriz
     PlayerControlAction.SPEED -> Icons.Default.Speed
     PlayerControlAction.ASPECT -> Icons.Default.AspectRatio
@@ -127,6 +131,8 @@ private fun actionCallback(action: PlayerControlAction, actions: V2PlayerActions
     PlayerControlAction.AUDIO -> actions.audio
     PlayerControlAction.SUBTITLES -> actions.subtitles
     PlayerControlAction.SOURCES -> actions.sources
+    PlayerControlAction.NEXT_SOURCE -> actions.nextSource ?: {}
+    PlayerControlAction.AUTO_SYNC -> actions.autoSync ?: {}
     PlayerControlAction.MORE -> actions.more
     PlayerControlAction.SPEED -> actions.speed
     PlayerControlAction.ASPECT -> actions.aspect

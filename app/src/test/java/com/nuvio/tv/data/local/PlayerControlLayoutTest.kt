@@ -45,6 +45,21 @@ class PlayerControlLayoutTest {
             assertTrue(layout.entries.single { it.action == PlayerControlAction.WATCH_ELSEWHERE }.visible)
         }
     }
+    @Test fun `audiomux buttons join saved layouts right after sources and before more`() {
+        val next = PlayerControlAction.NEXT_SOURCE
+        val sync = PlayerControlAction.AUTO_SYNC
+        for (start in listOf(PlayerControlLayout.default(), PlayerControlLayout.original(false), PlayerControlLayout.original(true))) {
+            val saved = start.encode().split(";").filterNot { it.startsWith(next.id) || it.startsWith(sync.id) }.joinToString(";")
+            val layout = PlayerControlLayout.decode(saved)!!
+            val rightRow = layout.entries.filter { it.group == right }.map { it.action }
+            val sourcesIdx = rightRow.indexOf(PlayerControlAction.SOURCES)
+            assertEquals(next, rightRow[sourcesIdx + 1])
+            assertEquals(sync, rightRow[sourcesIdx + 2])
+            assertTrue(rightRow.indexOf(sync) < rightRow.indexOf(PlayerControlAction.MORE))
+            assertTrue(layout.entries.single { it.action == next }.visible)
+            assertTrue(layout.entries.single { it.action == sync }.visible)
+        }
+    }
     @Test fun `first valid duplicate wins and invalid or unknown records do not erase choices`() {
         val layout = PlayerControlLayout.decode("v1|future_action,left,1;audio,left,2;audio,centre,0;audio,right,1;stats,wrong,1;play_pause,right,1")!!
         assertEquals(PlayerControlPlacement(audio, centre, false), layout.entries.single { it.action == audio })

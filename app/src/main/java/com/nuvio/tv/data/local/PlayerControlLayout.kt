@@ -5,7 +5,8 @@ import com.nuvio.tv.core.build.IssueReports
 /** Stable preference IDs, independent of enum names and UI/theme implementations. */
 enum class PlayerControlAction(val id: String) {
     PLAY_PAUSE("play_pause"), RESTART("restart"), EPISODES("episodes"), CHAPTERS("chapters"), NEXT_EPISODE("next_episode"),
-    STATS("stats"), AUDIO("audio"), SUBTITLES("subtitles"), SOURCES("sources"), WATCH_PARTY("watch_party"),
+    STATS("stats"), AUDIO("audio"), SUBTITLES("subtitles"), SOURCES("sources"),
+    NEXT_SOURCE("next_source"), AUTO_SYNC("auto_sync"), WATCH_PARTY("watch_party"),
     MORE("more"), SPEED("speed"), ASPECT("aspect"), EXTERNAL("external"),
     WATCH_ELSEWHERE("watch_elsewhere"), ENGINE("engine"), REPORT("report"),
     INFO("info");
@@ -108,7 +109,8 @@ class PlayerControlLayout private constructor(private val placements: List<Playe
         fun original(v2: Boolean): PlayerControlLayout {
             val shown = setOf(PlayerControlAction.PLAY_PAUSE, PlayerControlAction.RESTART, PlayerControlAction.EPISODES,
                 PlayerControlAction.CHAPTERS, PlayerControlAction.NEXT_EPISODE, PlayerControlAction.STATS, PlayerControlAction.AUDIO,
-                PlayerControlAction.SUBTITLES, PlayerControlAction.SOURCES, PlayerControlAction.WATCH_PARTY,
+                PlayerControlAction.SUBTITLES, PlayerControlAction.SOURCES,
+                PlayerControlAction.NEXT_SOURCE, PlayerControlAction.AUTO_SYNC, PlayerControlAction.WATCH_PARTY,
                 PlayerControlAction.MORE,
                 PlayerControlAction.SPEED, PlayerControlAction.ASPECT, PlayerControlAction.EXTERNAL,
                 PlayerControlAction.WATCH_ELSEWHERE,
@@ -127,8 +129,23 @@ class PlayerControlLayout private constructor(private val placements: List<Playe
         fun normalized(entries: List<PlayerControlPlacement>, style: PlayerControlButtonStyle = PlayerControlButtonStyle.PREVIOUS): PlayerControlLayout {
             val known = entries.take(MAX_ENTRIES).distinctBy { it.action }
             val missing = defaults.filterNot { def -> known.any { it.action == def.action } }
+            val merged = known.toMutableList()
+            val sourcesIndex = merged.indexOfFirst { it.action == PlayerControlAction.SOURCES }
+            if (sourcesIndex >= 0) {
+                val sourcesGroup = merged[sourcesIndex].group
+                val audioMuxMissing = missing.filter {
+                    it.action == PlayerControlAction.NEXT_SOURCE || it.action == PlayerControlAction.AUTO_SYNC
+                }
+                val otherMissing = missing.filterNot { it in audioMuxMissing }
+                if (audioMuxMissing.isNotEmpty()) {
+                    merged.addAll(sourcesIndex + 1, audioMuxMissing.map { it.copy(group = sourcesGroup) })
+                }
+                merged.addAll(otherMissing)
+            } else {
+                merged.addAll(missing)
+            }
             // Canonical group order also makes equality independent of cross-group interleaving.
-            return PlayerControlLayout(PlayerControlGroup.entries.flatMap { group -> (known + missing).filter { it.group == group } }, style)
+            return PlayerControlLayout(PlayerControlGroup.entries.flatMap { group -> merged.filter { it.group == group } }, style)
         }
 
         /** Malformed/future data falls back for display without rewriting its saved bytes. */

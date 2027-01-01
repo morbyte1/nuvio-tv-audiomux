@@ -4063,7 +4063,14 @@ private fun PlayerControlsOverlay(
         )
     }
     uiState.controlLayout?.let { layout ->
-        PlayerCustomControls(uiState, viewModel, layout, customAvailable, customFocus,
+        val effectiveCustomAvailable = remember(customAvailable, onNextAudioMuxSource, onAudioMuxAutoSync) {
+            buildSet {
+                addAll(customAvailable)
+                if (onNextAudioMuxSource != null) add(PlayerControlAction.NEXT_SOURCE)
+                if (onAudioMuxAutoSync != null) add(PlayerControlAction.AUTO_SYNC)
+            }
+        }
+        PlayerCustomControls(uiState, viewModel, layout, effectiveCustomAvailable, customFocus,
             progressBarFocusRequester, progressBarUpFocusRequester, containerFocusRequester, customHasTimeline,
             playerBadges,
             reportSkipAnchor, V2PlayerActions(
@@ -4077,7 +4084,9 @@ private fun PlayerControlsOverlay(
                 more = onToggleMoreActions, external = onOpenInExternalPlayer, info = onShowStreamInfo,
                 stats = onTogglePlaybackStats, interaction = onResetHideTimer, hide = onHideControls,
                 watchElsewhere = { viewModel.controller.openWatchElsewhere() },
-                party = { viewModel.onEvent(PlayerEvent.OnShowPartyPanel) }), reportCodeVisible,
+                party = { viewModel.onEvent(PlayerEvent.OnShowPartyPanel) },
+                nextSource = onNextAudioMuxSource,
+                autoSync = onAudioMuxAutoSync), reportCodeVisible,
             onTitleBlockChanged = onTitleBlockChanged)
         return
     }
