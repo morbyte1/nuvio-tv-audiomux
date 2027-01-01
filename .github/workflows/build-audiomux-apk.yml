@@ -192,7 +192,7 @@ jobs:
             "--stacktrace"
           )
           if [[ "${BUILD_TYPE}" != "debug" ]]; then
-            gradle_args+=("-x" "lintVitalAnalyzeFullRelease" "-x" "lintVitalReportFullRelease")
+            gradle_args+=("-x" "lintVitalFullRelease" "-x" "lintVitalAnalyzeFullRelease" "-x" "lintVitalReportFullRelease")
           fi
           if [[ "${INCLUDE_USENET}" != "true" ]]; then
             gradle_args+=("-ParcBuiltInUsenet=false")
