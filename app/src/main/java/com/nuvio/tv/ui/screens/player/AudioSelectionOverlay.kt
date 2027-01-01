@@ -107,8 +107,18 @@ internal fun AudioSelectionOverlay(
     onCenterMixLevelChange: (Int) -> Unit,
     onPersistAmplificationChange: (Boolean) -> Unit,
     onDismiss: () -> Unit,
+    onSkipAndHideAudioMuxSource: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    var showAudioMuxSyncQr by remember { mutableStateOf(false) }
+    val audioMuxSyncUrl = com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.activeSyncUrl()
+    if (showAudioMuxSyncQr && audioMuxSyncUrl != null) {
+        com.nuvio.tv.audiomux.AudioMuxSyncQrDialog(
+            syncUrl = audioMuxSyncUrl,
+            onDismiss = { showAudioMuxSyncQr = false },
+            onSkipAndHideSource = onSkipAndHideAudioMuxSource
+        )
+    }
     val tracksFocusRequester = remember { FocusRequester() }
     val delayMinusFocusRequester = remember { FocusRequester() }
     val delayPlusFocusRequester = remember { FocusRequester() }
@@ -221,6 +231,17 @@ internal fun AudioSelectionOverlay(
                 },
                 onClick = { editorOpen = !editorOpen }
             )
+
+            if (audioMuxSyncUrl != null) {
+                Spacer(modifier = Modifier.height(NuvioTheme.spacing.xs))
+                PanelActionRow(
+                    label = "Ajustar áudio (QR /sync)",
+                    onClick = {
+                        onDismiss()
+                        showAudioMuxSyncQr = true
+                    }
+                )
+            }
 
             Spacer(modifier = Modifier.height(NuvioTheme.spacing.sm))
 

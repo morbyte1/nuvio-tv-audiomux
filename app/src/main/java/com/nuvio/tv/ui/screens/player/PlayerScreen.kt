@@ -1930,7 +1930,32 @@ fun PlayerScreen(
         // Keep recommendation trailers and the small video window outside the UI dim layer.
         // Controls remain above that window, preserving the existing overlay ordering.
         val certificateQuestion = uiState.certificateQuestion.matching(uiState.error)
+        val audioMuxStatus by com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.statusMessage.collectAsState()
+        val isAudioMuxSession = com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.lastActiveUrl != null
         Box(Modifier.fillMaxSize().zIndex(3f).hdrOverlayDim(dimHdr)) {
+            if (isAudioMuxSession && audioMuxStatus != null && uiState.error == null && !postPlayRecommendationState.isVisible &&
+                (uiState.showLoadingOverlay || uiState.isBuffering)
+            ) {
+                androidx.compose.material3.Surface(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 28.dp)
+                        .zIndex(5f),
+                    shape = RoundedCornerShape(999.dp),
+                    color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.78f),
+                    border = androidx.compose.foundation.BorderStroke(
+                        1.dp,
+                        androidx.compose.ui.graphics.Color.White.copy(alpha = 0.25f)
+                    )
+                ) {
+                    Text(
+                        text = audioMuxStatus.orEmpty(),
+                        color = androidx.compose.ui.graphics.Color.White,
+                        style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)
+                    )
+                }
+            }
             LoadingOverlay(
                 visible = !postPlayRecommendationState.isVisible &&
                     if (uiState.error == null) uiState.showLoadingOverlay || uiState.showEpisodeAutoPlayLoadingOverlay
@@ -2215,16 +2240,22 @@ fun PlayerScreen(
             } else if (uiState.error != null) {
                 val errorCard = uiState.errorCard.matching(uiState.error)
                 val errorText = uiState.error!!
+                val plainError = remember(errorText, context) { plainPlayerError(context, errorText) }
+                val displayMessage = when {
+                    isAudioMuxSession && !audioMuxStatus.isNullOrBlank() -> audioMuxStatus!!
+                    errorCard != null -> errorText
+                    else -> plainError
+                }
                 ErrorOverlay(
-                    message = if (errorCard != null) errorText else remember(errorText, context) { plainPlayerError(context, errorText) },
+                    message = displayMessage,
                     title = errorCard?.title,
                     facts = errorCard?.facts,
-                    onOtherSources = if (errorCard != null && !uiState.isLive) {
+                    onOtherSources = if (!uiState.isLive && (errorCard != null || isAudioMuxSession)) {
                         ({ viewModel.onEvent(PlayerEvent.OnErrorOtherSources) })
                     } else {
                         null
                     },
-                    showSwitchToMpvAction = uiState.showSwitchToMpvErrorAction &&
+                    showSwitchToMpvAction = (uiState.showSwitchToMpvErrorAction || isAudioMuxSession) &&
                         uiState.internalPlayerEngine != InternalPlayerEngine.MVP_PLAYER,
                     onSwitchToMpv = { viewModel.onEvent(PlayerEvent.OnSwitchToMpvPlayer) },
                     showReportAction = uiState.playbackIssueReportsEnabled && errorCard?.sendAllowed != false,
@@ -2861,6 +2892,11 @@ fun PlayerScreen(
                     viewModel.onEvent(PlayerEvent.OnSetCenterMixLevelDb(it))
                 },
                 onDismiss = { viewModel.onEvent(PlayerEvent.OnDismissTransientOverlay) },
+                onSkipAndHideAudioMuxSource = if (isAudioMuxSession && !uiState.isLive) {
+                    ({ viewModel.onEvent(PlayerEvent.OnErrorOtherSources) })
+                } else {
+                    null
+                },
                 modifier = Modifier
                     .fillMaxSize()
                     .zIndex(2.6f)

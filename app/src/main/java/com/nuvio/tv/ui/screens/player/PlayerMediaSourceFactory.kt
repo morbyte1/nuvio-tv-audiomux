@@ -2087,6 +2087,13 @@ private class PlayerLoadErrorHandlingPolicy : DefaultLoadErrorHandlingPolicy(6) 
         }
         if (httpException != null) {
             val code = httpException.responseCode
+            val requestUrl = loadErrorInfo.loadEventInfo.uri.toString()
+            if (code == 410 && com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.isAudioMuxStreamUrl(requestUrl)) {
+                com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.notifyMessage(
+                    com.nuvio.tv.audiomux.AudioMuxErrorTranslator.MSG_SOURCE_BLOCKED_410
+                )
+                return androidx.media3.common.C.TIME_UNSET
+            }
             val refusals = PlaybackConnectionEvents.refusals
             if (RefusedLinkRetry.applies(
                     code = code,
@@ -2126,19 +2133,39 @@ private class PlayerLoadErrorHandlingPolicy : DefaultLoadErrorHandlingPolicy(6) 
         // some response codes (e.g. 503) as permanent -> TIME_UNSET -> instant fatal.
         if (httpException != null &&
             (httpException.responseCode == 429 || httpException.responseCode == 503)) {
+            val requestUrl = loadErrorInfo.loadEventInfo.uri.toString()
+            val isAudioMuxHls503 = httpException.responseCode == 503 &&
+                com.nuvio.tv.audiomux.AudioMuxLoadErrorHandlingPolicy.isAudioMuxHlsUrl(requestUrl)
             val now = android.os.SystemClock.elapsedRealtime()
             val last = rateLimitLastHitMs.getAndSet(now)
             if (last == 0L || now - last > RATE_LIMIT_STREAK_QUIET_RESET_MS) {
                 rateLimitStreakStartMs.set(now)
             }
             val streakMs = now - rateLimitStreakStartMs.get()
-            if (streakMs > rateLimitCeilingMs()) {
+            val effectiveCeilingMs = if (isAudioMuxHls503) {
+                if (!com.nuvio.tv.core.player.PlayerSessionTracker.firstFrameShown) {
+                    com.nuvio.tv.audiomux.AudioMuxLoadErrorHandlingPolicy.DEFAULT_START_CEILING_MS
+                } else {
+                    com.nuvio.tv.audiomux.AudioMuxLoadErrorHandlingPolicy.DEFAULT_PLAYING_CEILING_MS
+                }
+            } else {
+                rateLimitCeilingMs()
+            }
+            if (streakMs > effectiveCeilingMs) {
                 Log.w(
                     "NuvioLoadErrPolicy",
                     "Rate-limit streak ${streakMs}ms > ceiling; giving up (clean fatal for failover)"
                 )
                 rateLimitLastHitMs.set(0L)
                 return androidx.media3.common.C.TIME_UNSET
+            }
+            if (isAudioMuxHls503) {
+                com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.notifySegmentWait503()
+                return com.nuvio.tv.audiomux.AudioMuxLoadErrorHandlingPolicy.computeDelayMs(
+                    errorCount = loadErrorInfo.errorCount,
+                    retryAfterMs = com.nuvio.tv.audiomux.AudioMuxLoadErrorHandlingPolicy.parseRetryAfterMs(httpException),
+                    capMs = com.nuvio.tv.audiomux.AudioMuxLoadErrorHandlingPolicy.DEFAULT_RETRY_AFTER_CAP_MS
+                )
             }
             return rateLimitRetryDelayMs(
                 loadErrorInfo.errorCount,

@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Nuvio Arc</string>
+    <string name="app_name">AudioMux TV</string>
     <string name="tv_channel_continue_watching">Continuar Assistindo</string>
     <string name="type_movie">Filme</string>
     <string name="type_movies">Filmes</string>
@@ -1748,7 +1748,7 @@
     <string name="collection_editor_untitled_folder">Sem título</string>
     <string name="collection_editor_untitled_collection">Coleção sem título</string>
     <!-- AddonManagerScreen -->
-    <string name="addon_title">Addons</string>
+    <string name="addon_title">Servidor AudioMux</string>
     <string name="addon_readonly_notice">Estes addons pertencem ao perfil principal e não podem ser alterados.</string>
     <string name="addon_install_title">Instalar addon</string>
     <string name="addon_install_placeholder">https://example.com</string>

@@ -997,7 +997,16 @@ internal fun PlayerRuntimeController.initializePlayer(
                 com.nuvio.tv.core.usenet.UsenetSidecar.engineMemoryFor(url).also { usenetKept = it }?.mb ?: 0
             }
             val usenetLog = usenetKept?.let { " ${it.describe()}" }.orEmpty()
-            val loadControl = if (playerSettings.nuvioPerformanceModeEnabled) {
+            val loadControl = if (com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.isAudioMuxStreamUrl(url)) {
+                com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.noteStreamStarted(url)
+                effectiveBackBufferDurationMs = com.nuvio.tv.audiomux.AudioMuxLoadControl.BACK_BUFFER_MS
+                currentBitrateAwareLoadControl = null
+                Log.i(
+                    PlayerRuntimeController.TAG,
+                    "BUFFER_GATE: engine=audiomux-tcl; AudioMuxLoadControl (12s-30s, 24MB target) host=${url.safeHost()}"
+                )
+                com.nuvio.tv.audiomux.AudioMuxLoadControl.build()
+            } else if (playerSettings.nuvioPerformanceModeEnabled) {
                 effectiveBackBufferDurationMs = NuvioExoPlayerPerformanceHelper.backBufferMs
                 currentBitrateAwareLoadControl = null
                 val chunkWindowMb = if (parallelForSizing) {
@@ -2227,6 +2236,9 @@ internal fun PlayerRuntimeController.initializePlayer(
                         val playerDuration = duration
                         if (playerDuration > lastKnownDuration) { lastKnownDuration = playerDuration }
                         if (playbackState == Player.STATE_READY || playbackState == Player.STATE_ENDED) {
+                            if (playbackState == Player.STATE_READY) {
+                                com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.clear()
+                            }
                             val start = resumeStartToCheck
                             resumeStartToCheck = 0L
                             if (PlayerStartPosition.pastTheEnd(start, playerDuration)) {
@@ -2693,6 +2705,30 @@ internal fun PlayerRuntimeController.initializePlayer(
                         }
                         if (!hasRenderedFirstFrame) finishStartSteps("player_error ${error.errorCodeName}", failed = true)
                         val detailedError = error.toDisplayMessage(context)
+                        val audioMuxHttpCode = error.findInvalidResponseCodeException()?.responseCode
+                        if (com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.isAudioMuxStreamUrl(currentStreamUrl)) {
+                            val friendlyMsg = com.nuvio.tv.audiomux.AudioMuxErrorTranslator.translateHttpError(
+                                statusCode = audioMuxHttpCode ?: 502,
+                                requestUrl = currentStreamUrl,
+                                serverOnline = null
+                            )
+                            com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.notifyMessage(friendlyMsg)
+                            if (audioMuxHttpCode == 410 || audioMuxHttpCode == 502) {
+                                if (tryNextStream(friendlyMsg) || attemptStartupExhaustedSourceFailover(friendlyMsg)) {
+                                    return
+                                }
+                            }
+                            if (audioMuxHttpCode == null || audioMuxHttpCode == 502 || audioMuxHttpCode == 503) {
+                                val failingUrl = currentStreamUrl
+                                val failingCode = audioMuxHttpCode ?: 502
+                                scope.launch {
+                                    com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.diagnoseServerAndTranslate(
+                                        streamUrl = failingUrl,
+                                        statusCode = failingCode
+                                    )
+                                }
+                            }
+                        }
                         val audioDrmFailure = error.isAudioDrmFailure() &&
                             !isAudioDisabledForCurrentPlayback
                         val triesOtherSources = !audioDrmFailure || AUDIO_DRM_TRIES_OTHER_SOURCES

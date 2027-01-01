@@ -36,7 +36,7 @@ jobs:
   build-apk:
     name: Build full${{ inputs.build_type || 'release' }} APK (AudioMux TV)
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
 
     env:
       GH_TOKEN: ${{ github.token }}
@@ -124,14 +124,14 @@ jobs:
             echo "::warning::Nao foi possivel criar swap extra; seguindo com o swap padrao do runner."
           fi
 
-          # Usa -Xmx6144m (exigido pelo compileFullReleaseKotlin) em processo UNICO (in-process)
-          # sem abrir um Kotlin daemon separado, evitando tanto OOM de heap quanto morte do runner.
-          # kotlin.incremental=false reduz consumo de RAM e overhead em builds limpos de CI.
+          # Divide RAM entre Gradle/R8 (3 GB) e Kotlin daemon (3.5 GB) para caber nos 7.7 GB
+          # fisicos do runner sem entrar em swap thrashing (in-process com 6 GB pagina em disco).
+          # autoshutdownIdleSeconds=30 libera o Kotlin daemon antes do R8 comecar.
           # Alteracao somente no runner efemero, sem tocar no gradle.properties versionado.
-          sed -i -E '/^[[:space:]]*(org\.gradle\.jvmargs|kotlin\.compiler\.execution\.strategy|kotlin\.incremental|org\.gradle\.parallel|org\.gradle\.caching)[[:space:]]*=/d' gradle.properties
+          sed -i -E '/^[[:space:]]*(org\.gradle\.jvmargs|kotlin\.daemon\.jvmargs|kotlin\.compiler\.execution\.strategy|kotlin\.incremental|org\.gradle\.parallel|org\.gradle\.caching)[[:space:]]*=/d' gradle.properties
           {
-            echo "org.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=1024m -XX:+UseParallelGC -Dfile.encoding=UTF-8"
-            echo "kotlin.compiler.execution.strategy=in-process"
+            echo "org.gradle.jvmargs=-Xmx3072m -XX:MaxMetaspaceSize=512m -XX:+UseParallelGC -Dfile.encoding=UTF-8"
+            echo "kotlin.daemon.jvmargs=-Xmx3584m -XX:MaxMetaspaceSize=512m -XX:+UseParallelGC"
             echo "kotlin.incremental=false"
             echo "org.gradle.parallel=false"
             echo "org.gradle.caching=true"
@@ -148,7 +148,7 @@ jobs:
           else
             task=":app:assembleFullRelease"
           fi
-          gradle_args=("${task}" "--no-daemon" "--max-workers=2" "--console=plain" "--stacktrace")
+          gradle_args=("${task}" "--no-daemon" "--max-workers=2" "-Dkotlin.daemon.options.autoshutdownIdleSeconds=30" "--console=plain" "--stacktrace")
           if [[ "${INCLUDE_USENET}" != "true" ]]; then
             gradle_args+=("-ParcBuiltInUsenet=false")
           fi

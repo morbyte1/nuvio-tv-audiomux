@@ -224,6 +224,13 @@ fun AddonManagerScreen(
     showBuiltInHeader: Boolean = true,
     onBackPress: () -> Unit = {}
 ) {
+    // AudioMux TV: substitui o gerenciador multi-addon pela tela única do servidor AudioMux.
+    com.nuvio.tv.audiomux.AudioMuxSetupScreen(
+        isOnboarding = false,
+        onCompleted = onBackPress,
+        onBackPress = onBackPress
+    )
+    return
     val uiState by viewModel.uiState.collectAsState()
     val addonToggleFocusRequesters = remember { mutableMapOf<String, FocusRequester>() }
     val addonRemoveFocusRequesters = remember { mutableMapOf<String, FocusRequester>() }

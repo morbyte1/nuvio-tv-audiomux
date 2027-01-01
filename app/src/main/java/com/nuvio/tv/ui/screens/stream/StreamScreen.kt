@@ -1142,6 +1142,27 @@ private fun RightStreamSection(
     pluginFooter: (@Composable () -> Unit)? = null
 ) {
     val isRtl = isRtlLayout()
+    val audioMuxStreamsVm: com.nuvio.tv.audiomux.AudioMuxStreamsViewModel = hiltViewModel()
+    val audioMuxConfig by audioMuxStreamsVm.config.collectAsState(initial = com.nuvio.tv.audiomux.AudioMuxConfig())
+    if (audioMuxConfig.isConfigured) {
+        Box(
+            modifier = modifier
+                .padding(top = NuvioTheme.spacing.xxxl, end = NuvioTheme.spacing.xxxl, bottom = NuvioTheme.spacing.xxxl)
+                .clip(RoundedCornerShape(NuvioTheme.radii.xl))
+                .background(NuvioTheme.colors.BackgroundCard.copy(alpha = 0.72f))
+        ) {
+            com.nuvio.tv.audiomux.AudioMuxStreamsPanel(
+                rawStreams = streams,
+                isLoading = isLoading,
+                error = error,
+                onStreamSelected = onStreamSelected,
+                onRefresh = onRefresh,
+                onRetry = onRetry,
+                viewModel = audioMuxStreamsVm
+            )
+        }
+        return
+    }
     var enter by remember { mutableStateOf(returning) }
     var openedAt by remember { mutableStateOf(android.os.SystemClock.uptimeMillis()) }
     var cameBack by remember { mutableStateOf(returning) }

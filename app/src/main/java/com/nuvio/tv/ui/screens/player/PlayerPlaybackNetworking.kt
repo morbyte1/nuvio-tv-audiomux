@@ -71,8 +71,10 @@ internal object PlayerPlaybackNetworking {
             .withStreamTrust(StreamTrust.newSocketFactory())
             .withStreamProxy()
             .protocols(listOf(okhttp3.Protocol.HTTP_1_1))
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(15, TimeUnit.SECONDS)
+            // AudioMux TV: connectTimeout curto (5s) para detectar rede/servidor offline rápido
+            // e readTimeout folgado (20s) para abertura inicial e pós-seek no servidor HLS.
+            .connectTimeout(5, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
             .followRedirects(true)
             .followSslRedirects(true)
@@ -117,8 +119,9 @@ internal object PlayerPlaybackNetworking {
             .withStreamTrust()
             .withStreamProxy()
             .protocols(listOf(okhttp3.Protocol.HTTP_1_1))
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(15, TimeUnit.SECONDS)
+            // AudioMux TV: connectTimeout curto (5s) e readTimeout folgado (20s).
+            .connectTimeout(5, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
             .followRedirects(true)
             .followSslRedirects(true)

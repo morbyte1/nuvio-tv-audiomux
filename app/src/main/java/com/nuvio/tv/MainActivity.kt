@@ -374,6 +374,9 @@ open class MainActivity : ComponentActivity() {
     lateinit var appOnboardingDataStore: AppOnboardingDataStore
 
     @Inject
+    lateinit var audioMuxConfigStore: com.nuvio.tv.audiomux.AudioMuxConfigStore
+
+    @Inject
     lateinit var avatarRepository: AvatarRepository
 
     @Inject
@@ -567,6 +570,11 @@ open class MainActivity : ComponentActivity() {
             var v2ProfilePickerRequested by rememberSaveable { mutableStateOf(false) }
             var pickerOpenedFromProfile by rememberSaveable { mutableStateOf<Int?>(null) }
             var onboardingCompletedThisSession by remember { mutableStateOf(false) }
+            var audioMuxSetupSkippedThisSession by remember { mutableStateOf(false) }
+            val audioMuxConfigFlow = remember(audioMuxConfigStore) {
+                audioMuxConfigStore.config.map<com.nuvio.tv.audiomux.AudioMuxConfig, com.nuvio.tv.audiomux.AudioMuxConfig?> { it }
+            }
+            val audioMuxConfig by audioMuxConfigFlow.collectAsState(initial = null)
             var onboardingProfileSyncInProgress by remember { mutableStateOf(false) }
             val hasSeenAuthQrFlow = remember(appOnboardingDataStore) {
                 appOnboardingDataStore.hasSeenAuthQrOnFirstLaunch.map<Boolean, Boolean?> { it }
@@ -1216,6 +1224,19 @@ open class MainActivity : ComponentActivity() {
                         }
                     }
 
+                    if (audioMuxConfig != null && audioMuxConfig?.isConfigured == false && !audioMuxSetupSkippedThisSession) {
+                        SideEffect { startPicture.end() }
+                        com.nuvio.tv.audiomux.AudioMuxSetupScreen(
+                            isOnboarding = true,
+                            onCompleted = {
+                                lifecycleScope.launch {
+                                    experienceModeDataStore.setAddonSetupSkipped(true)
+                                }
+                            },
+                            onSkip = { audioMuxSetupSkippedThisSession = true }
+                        )
+                        return@Surface
+                    }
                     if (needsEssentialAddonSetup) {
                         SideEffect { startPicture.end() }
                         val skipAddonSetup: () -> Unit = {
