@@ -44,6 +44,9 @@ fun AudioMuxSourceContextDialog(
     val hlsToken = remember(item.stream.url) {
         AudioMuxTvApiClient.extractHlsTokenFromUrl(item.stream.url)
     }
+    val isCached = item.category == AudioMuxStreamCategory.CACHE
+    val showPrepareCache = !isCached
+    val showDeleteCache = isCached && hlsToken != null
     val deviceToken = AudioMuxPlaybackBridge.deviceTokenOrNull()
     val client = AudioMuxPlaybackBridge.tvApiClient
     val cleanTitle = remember(item) {
@@ -74,42 +77,44 @@ fun AudioMuxSourceContextDialog(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            SettingsDialogActionButton(
-                text = "Preparar para cache",
-                primary = true,
-                enabled = !busy,
-                onClick = {
-                    val targetId = canonicalId?.trim().orEmpty()
-                    if (serverUrl.isBlank() || targetId.isBlank()) {
-                        feedback = "Identificador do título indisponível para pré-aquecer."
-                        return@SettingsDialogActionButton
-                    }
-                    scope.launch {
-                        busy = true
-                        feedback = "Enviando para a fila de cache..."
-                        val res = client.prewarmTitle(
-                            serverUrl = serverUrl,
-                            deviceToken = deviceToken,
-                            canonicalId = targetId,
-                            contentType = contentType ?: "movie",
-                            episodesAhead = 0,
-                            profileId = profileId,
-                            hlsToken = hlsToken
-                        )
-                        busy = false
-                        feedback = if (res is AudioMuxTvApiResult.Success) {
-                            "Adicionado à fila de cache do servidor."
-                        } else {
-                            mapApiFailure(res)
+            if (showPrepareCache) {
+                SettingsDialogActionButton(
+                    text = "Preparar para cache",
+                    primary = true,
+                    enabled = !busy,
+                    onClick = {
+                        val targetId = canonicalId?.trim().orEmpty()
+                        if (serverUrl.isBlank() || targetId.isBlank()) {
+                            feedback = "Identificador do título indisponível para pré-aquecer."
+                            return@SettingsDialogActionButton
                         }
-                    }
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(firstFocus)
-            )
+                        scope.launch {
+                            busy = true
+                            feedback = "Enviando para a fila de cache..."
+                            val res = client.prewarmTitle(
+                                serverUrl = serverUrl,
+                                deviceToken = deviceToken,
+                                canonicalId = targetId,
+                                contentType = contentType ?: "movie",
+                                episodesAhead = 0,
+                                profileId = profileId,
+                                hlsToken = hlsToken
+                            )
+                            busy = false
+                            feedback = if (res is AudioMuxTvApiResult.Success) {
+                                "Adicionado à fila de cache do servidor."
+                            } else {
+                                mapApiFailure(res)
+                            }
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(firstFocus)
+                )
+            }
 
-            if (hlsToken != null) {
+            if (showDeleteCache && hlsToken != null) {
                 SettingsDialogActionButton(
                     text = "Excluir do cache",
                     destructive = true,
@@ -137,7 +142,9 @@ fun AudioMuxSourceContextDialog(
                             }
                         }
                     },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (!showPrepareCache) Modifier.focusRequester(firstFocus) else Modifier)
                 )
             }
 
@@ -169,7 +176,9 @@ fun AudioMuxSourceContextDialog(
                         }
                     }
                 },
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (!showPrepareCache && !showDeleteCache) Modifier.focusRequester(firstFocus) else Modifier)
             )
 
             feedback?.let { msg ->

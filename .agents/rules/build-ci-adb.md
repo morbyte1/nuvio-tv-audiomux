@@ -21,9 +21,9 @@ paths:
 
 ## Gatilhos do Workflow e Auto-Update
 
-- `build-audiomux-apk.yml` **não** dispara em push comum na `main`. Ele dispara apenas em:
-  1. `workflow_dispatch` (disparo manual na aba **Actions**, `publish_release = true` por padrão), ou
-  2. push de tag **`v*`** (ex.: `v1.1.0-audiomux.11`).
+- `build-audiomux-apk.yml` dispara automaticamente em:
+  1. push na branch **`main`** (ignorando alterações apenas em `docs/**`, `**.md` e `.agents/**`, publicando GitHub Release `--prerelease` para auto-update), ou
+  2. `workflow_dispatch` (disparo manual na aba **Actions**, `publish_release = true` por padrão).
 - **Auto-update ativo:** `app/build.gradle.kts` define `GITHUB_OWNER = "morbyte1"`, `GITHUB_REPO = "nuvio-tv-audiomux"`, `UPDATE_CHECK_ENABLED = true` e `FEATURE_IN_APP_UPDATES_ENABLED = true`.
 - `UpdateRepository.kt` consulta a listagem de releases (incluindo `--prerelease`) e `ReleaseSelector.kt` / `VersionUtils.kt` comparam `<!-- nuvio-fork-version-code: N -->` (`1600 + GITHUB_RUN_NUMBER`) contra `BuildConfig.VERSION_CODE`.
 - **Atenção:** builds anteriores ao commit `c47b0f8d4` (`versionCode <= 1568`, `1.1.0-nt.9.2`) estavam com o auto-update desligado e precisam de uma única instalação manual via ADB para entrar no ciclo automático.

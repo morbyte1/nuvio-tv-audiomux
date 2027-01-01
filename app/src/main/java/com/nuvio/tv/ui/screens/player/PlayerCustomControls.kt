@@ -97,8 +97,8 @@ internal fun playerControlIcon(action: PlayerControlAction, playing: Boolean): I
     PlayerControlAction.AUDIO -> Icons.Default.Speaker
     PlayerControlAction.SUBTITLES -> Icons.Default.Subtitles
     PlayerControlAction.SOURCES -> Icons.Default.Cloud
-    PlayerControlAction.NEXT_SOURCE -> Icons.Default.SkipNext
-    PlayerControlAction.AUTO_SYNC -> Icons.Default.Sync
+    PlayerControlAction.NEXT_SOURCE -> com.nuvio.tv.audiomux.AudioMuxPlayerIcons.NextSource
+    PlayerControlAction.AUTO_SYNC -> com.nuvio.tv.audiomux.AudioMuxPlayerIcons.AutoSync
     PlayerControlAction.MORE -> Icons.Default.MoreHoriz
     PlayerControlAction.SPEED -> Icons.Default.Speed
     PlayerControlAction.ASPECT -> Icons.Default.AspectRatio

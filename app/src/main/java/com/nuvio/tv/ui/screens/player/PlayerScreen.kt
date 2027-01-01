@@ -4337,7 +4337,7 @@ private fun PlayerControlsOverlay(
                         )
                         if (onNextAudioMuxSource != null) {
                             ControlButton(
-                                icon = Icons.Default.SkipNext,
+                                icon = com.nuvio.tv.audiomux.AudioMuxPlayerIcons.NextSource,
                                 contentDescription = "Próxima fonte",
                                 onClick = onNextAudioMuxSource,
                                 downFocusRequester = progressBarFocusRequester,
@@ -4347,7 +4347,7 @@ private fun PlayerControlsOverlay(
                         }
                         if (onAudioMuxAutoSync != null) {
                             ControlButton(
-                                icon = Icons.Default.Sync,
+                                icon = com.nuvio.tv.audiomux.AudioMuxPlayerIcons.AutoSync,
                                 contentDescription = "Auto-Sync",
                                 onClick = onAudioMuxAutoSync,
                                 downFocusRequester = progressBarFocusRequester,

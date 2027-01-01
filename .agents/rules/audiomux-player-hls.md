@@ -26,12 +26,12 @@ Regras obrigatórias para o pipeline de reprodução do **AudioMux TV** na **TCL
 ## Regras de Buffer e Timeouts
 
 - **Timeout maior que a janela do servidor:** mantenha `useLongReadTimeout = true` (`65s`, `connectTimeout = 5s`) para URLs AudioMux em `PlayerMediaSourceFactory.kt` (HLS/DASH) e `PlayerPlaybackNetworking.kt`. Nunca reduza o `readTimeout` para `<= 25s`, ou o OkHttp dispara `SocketTimeoutException` antes do servidor responder `503 Retry-After: 1`.
-- **Buffer acima de 1 segmento HLS:** mantenha em `AudioMuxLoadControl.kt`:
-  - `MIN_BUFFER_MS = 16_000`
-  - `MAX_BUFFER_MS = 32_000`
-  - `BUFFER_FOR_PLAYBACK_MS = 4_500` (> `4s`, garante áudio + vídeo sincronizados no início)
-  - `BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS = 8_000` (2 segmentos completos, evita loops de rebuffer)
-  - `TARGET_BUFFER_BYTES = 28 * 1024 * 1024` (teto seguro para TV de 1 GB RAM; nunca passe de `32 MB` sem evidência real de memória)
+- **Buffer calibrado contra oscilações de Wi-Fi 2.4 GHz:** mantenha em `AudioMuxLoadControl.kt` (preset padrão `BALANCED`):
+  - `MIN_BUFFER_MS = 50_000`
+  - `MAX_BUFFER_MS = 90_000`
+  - `BUFFER_FOR_PLAYBACK_MS = 10_000` (~3 segmentos de 4s = 12s reais, evita travamentos em sequência logo no início)
+  - `BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS = 16_000` (4 segmentos completos, evita loops de rebuffer)
+  - `TARGET_BUFFER_BYTES = 64 * 1024 * 1024` (64 MB no `BALANCED`, `80 MB` no `HIGH`, `104 MB` no `MAX` — validado na TCL 43S5K com `205 MB` livres durante playback)
 - **Teto de HTTP `503` consistente:** `PlayerLoadErrorHandlingPolicy.getMinimumLoadableRetryCount` e `getRetryDelayMsFor` devem ambos usar os tetos do AudioMux (`DEFAULT_START_CEILING_MS = 55_000L`, `DEFAULT_PLAYING_CEILING_MS = 75_000L`) quando o `503` vier de `/proxy/hls/`, nunca o teto genérico de `15s` de rate-limit.
 - **Erros definitivos (`410`/`502`):** preserve failover rápido via `AudioMuxErrorTranslator.shouldFailoverImmediately` e tradução amigável em pt-BR via `AudioMuxPlaybackBridge.diagnoseServerAndTranslate`.
 

@@ -31,15 +31,19 @@ on:
         type: boolean
         default: true
   push:
-    tags:
-      - "v*"
+    branches:
+      - main
+    paths-ignore:
+      - "docs/**"
+      - "**.md"
+      - ".agents/**"
 
 permissions:
   contents: write
 
 concurrency:
   group: build-audiomux-apk-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.ref == 'refs/heads/main' }}
 
 jobs:
   build-apk:
@@ -57,7 +61,7 @@ jobs:
       BUILD_TYPE: ${{ inputs.build_type || 'release' }}
       TARGET_ABI: ${{ inputs.abi || 'armeabi-v7a' }}
       INCLUDE_USENET: ${{ inputs.include_usenet || false }}
-      PUBLISH_RELEASE: ${{ inputs.publish_release || startsWith(github.ref, 'refs/tags/v') }}
+      PUBLISH_RELEASE: ${{ inputs.publish_release || startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main' }}
 
     steps:
       - name: Validar Secrets de assinatura

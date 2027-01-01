@@ -26,8 +26,8 @@ enum class AudioMuxBufferPreset(
 ) {
     BALANCED(
         key = "balanced",
-        labelPtBr = "Equilibrado (52 MB)",
-        summaryPtBr = "40s–65s • início 4,5s • recomendado para TCL 43S5K",
+        labelPtBr = "Equilibrado (64 MB)",
+        summaryPtBr = "50s–90s • início 10s • recomendado para TCL 43S5K",
         minBufferMs = AudioMuxLoadControl.MIN_BUFFER_MS,
         maxBufferMs = AudioMuxLoadControl.MAX_BUFFER_MS,
         bufferForPlaybackMs = AudioMuxLoadControl.BUFFER_FOR_PLAYBACK_MS,
@@ -37,25 +37,25 @@ enum class AudioMuxBufferPreset(
     ),
     HIGH(
         key = "high",
-        labelPtBr = "Alto (72 MB)",
-        summaryPtBr = "50s–80s • início 9,5s • maior uso de memória",
-        minBufferMs = 50_000,
-        maxBufferMs = 80_000,
-        bufferForPlaybackMs = 9_500,
-        bufferForPlaybackAfterRebufferMs = 12_000,
+        labelPtBr = "Alto (80 MB)",
+        summaryPtBr = "65s–110s • início 12s • maior uso de memória",
+        minBufferMs = 65_000,
+        maxBufferMs = 110_000,
+        bufferForPlaybackMs = 12_000,
+        bufferForPlaybackAfterRebufferMs = 20_000,
         backBufferMs = AudioMuxLoadControl.BACK_BUFFER_MS,
-        targetBufferBytes = 72 * 1024 * 1024
+        targetBufferBytes = 80 * 1024 * 1024
     ),
     MAX(
         key = "max",
-        labelPtBr = "Máximo (96 MB)",
-        summaryPtBr = "60s–100s • início 10s • pode pressionar RAM em 1 GB",
-        minBufferMs = 60_000,
-        maxBufferMs = 100_000,
-        bufferForPlaybackMs = 10_000,
-        bufferForPlaybackAfterRebufferMs = 14_000,
+        labelPtBr = "Máximo (104 MB)",
+        summaryPtBr = "80s–130s • início 14s • pode pressionar RAM em 1 GB",
+        minBufferMs = 80_000,
+        maxBufferMs = 130_000,
+        bufferForPlaybackMs = 14_000,
+        bufferForPlaybackAfterRebufferMs = 24_000,
         backBufferMs = AudioMuxLoadControl.BACK_BUFFER_MS,
-        targetBufferBytes = 96 * 1024 * 1024
+        targetBufferBytes = 104 * 1024 * 1024
     );
 
     val targetBufferMb: Int
@@ -77,12 +77,12 @@ enum class AudioMuxBufferPreset(
  */
 object AudioMuxLoadControl {
 
-    const val MIN_BUFFER_MS = 40_000
-    const val MAX_BUFFER_MS = 65_000
-    const val BUFFER_FOR_PLAYBACK_MS = 4_500
-    const val BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS = 8_000
+    const val MIN_BUFFER_MS = 50_000
+    const val MAX_BUFFER_MS = 90_000
+    const val BUFFER_FOR_PLAYBACK_MS = 10_000
+    const val BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS = 16_000
     const val BACK_BUFFER_MS = 2_000
-    const val TARGET_BUFFER_BYTES = 52 * 1024 * 1024 // 52 MB
+    const val TARGET_BUFFER_BYTES = 64 * 1024 * 1024 // 64 MB
 
     val DEFAULT_PRESET: AudioMuxBufferPreset = AudioMuxBufferPreset.BALANCED
 
