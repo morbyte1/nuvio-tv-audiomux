@@ -76,8 +76,8 @@ sealed class AudioMuxTvPairingPoll {
 }
 
 /**
- * Cliente HTTP aditivo para `/api/tv/v1/*` no `nuvio-audiomux`.
- * Nunca usa `ADMIN_PIN`, nunca chama `/api/v2/*` e degrada graciosamente
+ * Cliente HTTP aditivo para a API `/api/tv/v1` no `nuvio-audiomux`.
+ * Nunca usa `ADMIN_PIN`, nunca chama `/api/v2` e degrada graciosamente
  * quando o servidor não suporta a API (`404`/`405`/`501`) ou exige pareamento (`401`).
  */
 class AudioMuxTvApiClient(

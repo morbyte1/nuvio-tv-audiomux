@@ -26,7 +26,7 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 
 /**
- * Controles ao vivo na TV conectados a `/api/tv/v1/playback/:token/*` no `nuvio-audiomux`.
+ * Controles ao vivo na TV conectados aos endpoints de playback em `/api/tv/v1` no `nuvio-audiomux`.
  * Degrada graciosamente quando o servidor é antigo ou exige pareamento, preservando o QR `/sync`.
  */
 @Composable
@@ -72,7 +72,7 @@ fun AudioMuxLiveControlsDialog(
                 }
                 AudioMuxTvApiResult.NotSupported -> {
                     notSupported = true
-                    statusMessage = "Seu servidor não expõe /api/tv/v1/* ainda. Use o QR /sync."
+                    statusMessage = "Seu servidor ainda não suporta controles diretos da TV. Use o QR /sync."
                 }
                 is AudioMuxTvApiResult.Error -> {
                     statusMessage = res.messagePtBr
