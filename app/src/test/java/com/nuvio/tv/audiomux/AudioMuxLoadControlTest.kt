@@ -10,8 +10,8 @@ class AudioMuxLoadControlTest {
     fun `presets possuem valores exatos e invariantes de seguranca HLS`() {
         assertEquals(40_000, AudioMuxBufferPreset.BALANCED.minBufferMs)
         assertEquals(65_000, AudioMuxBufferPreset.BALANCED.maxBufferMs)
-        assertEquals(8_500, AudioMuxBufferPreset.BALANCED.bufferForPlaybackMs)
-        assertEquals(12_000, AudioMuxBufferPreset.BALANCED.bufferForPlaybackAfterRebufferMs)
+        assertEquals(4_500, AudioMuxBufferPreset.BALANCED.bufferForPlaybackMs)
+        assertEquals(8_000, AudioMuxBufferPreset.BALANCED.bufferForPlaybackAfterRebufferMs)
         assertEquals(2_000, AudioMuxBufferPreset.BALANCED.backBufferMs)
         assertEquals(52 * 1024 * 1024, AudioMuxBufferPreset.BALANCED.targetBufferBytes)
 

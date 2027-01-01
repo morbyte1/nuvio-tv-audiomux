@@ -28,8 +28,7 @@ data class AudioMuxTvCapabilities(
     val blockSource: Boolean,
     val profile: Boolean,
     val caches: Boolean,
-    val prewarm: Boolean,
-    val accountSync: Boolean = false
+    val prewarm: Boolean
 )
 
 data class AudioMuxAutoSyncOutcome(
@@ -480,8 +479,7 @@ class AudioMuxTvApiClient(
                 blockSource = features.optBoolean("blockSource", false),
                 profile = features.optBoolean("profile", false),
                 caches = features.optBoolean("caches", false),
-                prewarm = features.optBoolean("prewarm", false),
-                accountSync = features.optBoolean("accountSync", false)
+                prewarm = features.optBoolean("prewarm", false)
             )
         }.getOrNull()
 

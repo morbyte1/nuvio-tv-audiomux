@@ -27,7 +27,7 @@ enum class AudioMuxBufferPreset(
     BALANCED(
         key = "balanced",
         labelPtBr = "Equilibrado (52 MB)",
-        summaryPtBr = "40s–65s • início 8,5s • recomendado para TCL 43S5K",
+        summaryPtBr = "40s–65s • início 4,5s • recomendado para TCL 43S5K",
         minBufferMs = AudioMuxLoadControl.MIN_BUFFER_MS,
         maxBufferMs = AudioMuxLoadControl.MAX_BUFFER_MS,
         bufferForPlaybackMs = AudioMuxLoadControl.BUFFER_FOR_PLAYBACK_MS,
@@ -79,8 +79,8 @@ object AudioMuxLoadControl {
 
     const val MIN_BUFFER_MS = 40_000
     const val MAX_BUFFER_MS = 65_000
-    const val BUFFER_FOR_PLAYBACK_MS = 8_500
-    const val BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS = 12_000
+    const val BUFFER_FOR_PLAYBACK_MS = 4_500
+    const val BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS = 8_000
     const val BACK_BUFFER_MS = 2_000
     const val TARGET_BUFFER_BYTES = 52 * 1024 * 1024 // 52 MB
 

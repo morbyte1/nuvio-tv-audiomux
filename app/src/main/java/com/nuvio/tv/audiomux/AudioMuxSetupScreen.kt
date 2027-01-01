@@ -24,9 +24,6 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,7 +58,6 @@ fun AudioMuxSetupScreen(
     viewModel: AudioMuxSetupViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsState()
-    var showAccountSyncDialog by remember { mutableStateOf(false) }
     val colors = NuvioTheme.colors
     val extendedColors = NuvioTheme.extendedColors
     val v2 = LocalV2Appearance.current != null
@@ -251,26 +247,6 @@ fun AudioMuxSetupScreen(
                 AudioMuxHealthDiagnosticsCard(
                     health = health,
                     modifier = Modifier.fillMaxWidth()
-                )
-            }
-
-            if (state.serverUrl.isNotBlank() || state.fallbackUrl.isNotBlank()) {
-                SettingsDialogActionButton(
-                    text = "Conta e Sincronização (QR /conta)",
-                    onClick = { showAccountSyncDialog = true }
-                )
-            }
-
-            if (showAccountSyncDialog) {
-                val activeUrl = if (state.useFallbackAsActive && state.fallbackUrl.isNotBlank()) {
-                    state.fallbackUrl
-                } else {
-                    state.serverUrl.ifBlank { state.fallbackUrl }
-                }
-                AudioMuxAccountSyncDialog(
-                    serverUrl = activeUrl,
-                    onDismiss = { showAccountSyncDialog = false },
-                    onSyncNow = viewModel::syncAccountNow
                 )
             }
 

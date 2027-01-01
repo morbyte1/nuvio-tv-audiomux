@@ -34,11 +34,8 @@ data class AudioMuxSetupUiState(
 
 @HiltViewModel
 class AudioMuxSetupViewModel @Inject constructor(
-    private val bootstrap: AudioMuxBootstrap,
-    private val accountSyncEngine: AudioMuxAccountSyncEngine
+    private val bootstrap: AudioMuxBootstrap
 ) : ViewModel() {
-
-    suspend fun syncAccountNow(): String = accountSyncEngine.syncNow()
 
     private val _uiState = MutableStateFlow(AudioMuxSetupUiState())
     val uiState: StateFlow<AudioMuxSetupUiState> = _uiState.asStateFlow()

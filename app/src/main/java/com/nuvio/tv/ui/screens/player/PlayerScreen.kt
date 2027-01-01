@@ -2038,6 +2038,9 @@ fun PlayerScreen(
                 onDismiss = { showNextSourceConfirm = false }
             )
         }
+        val showAudioMuxBufferingPill = isAudioMuxSession && audioMuxHudNotice == null &&
+            !audioMuxStatus.isNullOrBlank() && uiState.error == null &&
+            !postPlayRecommendationState.isVisible && !uiState.showLoadingOverlay && uiState.isBuffering
         Box(Modifier.fillMaxSize().zIndex(3f).hdrOverlayDim(dimHdr)) {
             com.nuvio.tv.audiomux.AudioMuxTopHudNoticePill(
                 notice = if (uiState.error == null && !postPlayRecommendationState.isVisible) audioMuxHudNotice else null,
@@ -2046,11 +2049,16 @@ fun PlayerScreen(
                     .padding(top = 28.dp)
                     .zIndex(6f)
             )
-            if (isAudioMuxSession && audioMuxHudNotice == null && !audioMuxStatus.isNullOrBlank() && uiState.error == null &&
-                !postPlayRecommendationState.isVisible && !uiState.showLoadingOverlay && uiState.isBuffering
-            ) {
+            if (showAudioMuxBufferingPill) {
+                val rebufferLabel = audioMuxStatus.orEmpty().let { raw ->
+                    if (raw.equals("Carregando do cache local", ignoreCase = true)) {
+                        "Carregando trecho"
+                    } else {
+                        raw
+                    }
+                }
                 com.nuvio.tv.audiomux.AudioMuxBufferingStatusBanner(
-                    message = audioMuxStatus.orEmpty(),
+                    message = rebufferLabel,
                     showSpinner = true,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
@@ -2330,7 +2338,10 @@ fun PlayerScreen(
             // isBuffering state changes only recompose this small subtree instead
             // of the entire PlayerScreen.
             PlayerBufferingIndicator(
-                isBuffering = uiState.isBuffering && !postPlayRecommendationState.isVisible,
+                isBuffering = uiState.isBuffering &&
+                    !postPlayRecommendationState.isVisible &&
+                    !showAudioMuxBufferingPill &&
+                    audioMuxHudNotice == null,
                 showLoadingOverlay = uiState.showLoadingOverlay,
                 isTorrentStream = uiState.isTorrentStream,
                 torrentBufferingMessage = uiState.torrentBufferingMessage,
