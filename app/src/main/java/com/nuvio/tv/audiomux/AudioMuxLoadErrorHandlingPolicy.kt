@@ -48,13 +48,20 @@ class AudioMuxLoadErrorHandlingPolicy(
             if (code == 410) {
                 return C.TIME_UNSET
             }
+            val transientDelay = computeTransientHttpRetryDelayMs(
+                statusCode = code,
+                errorCount = loadErrorInfo.errorCount,
+                requestUrl = requestUrl
+            )
+            if (transientDelay != null) {
+                return transientDelay
+            }
             if (code == 503 && isAudioMuxHlsUrl(requestUrl)) {
                 val now = SystemClock.elapsedRealtime()
                 val last = last503HitMs.getAndSet(now)
-                if (last == 0L || now - last > STREAK_QUIET_RESET_MS) {
-                    streak503StartMs.set(now)
-                }
-                val streakMs = now - streak503StartMs.get()
+                val streakStart = computeUpdatedStreakStartMs(last, streak503StartMs.get(), now)
+                streak503StartMs.set(streakStart)
+                val streakMs = now - streakStart
                 val ceilingMs = currentCeilingMs()
                 if (streakMs > ceilingMs) {
                     resetStreak()
@@ -71,13 +78,14 @@ class AudioMuxLoadErrorHandlingPolicy(
 
     override fun getMinimumLoadableRetryCount(dataType: Int): Int {
         val last = last503HitMs.get()
-        if (last != 0L) {
-            val now = SystemClock.elapsedRealtime()
-            if (now - last <= STREAK_QUIET_RESET_MS &&
-                now - streak503StartMs.get() <= currentCeilingMs()
-            ) {
-                return Int.MAX_VALUE
-            }
+        if (isWithinRetryStreak(
+                lastHitMs = last,
+                streakStartMs = streak503StartMs.get(),
+                nowMs = SystemClock.elapsedRealtime(),
+                ceilingMs = currentCeilingMs()
+            )
+        ) {
+            return Int.MAX_VALUE
         }
         return super.getMinimumLoadableRetryCount(dataType)
     }
@@ -100,13 +108,49 @@ class AudioMuxLoadErrorHandlingPolicy(
 
     companion object {
         const val DEFAULT_MIN_RETRY_COUNT = 6
-        const val DEFAULT_START_CEILING_MS = 55_000L
+        const val DEFAULT_START_CEILING_MS = 65_000L
         const val DEFAULT_PLAYING_CEILING_MS = 75_000L
         const val DEFAULT_RETRY_AFTER_CAP_MS = 5_000L
-        private const val STREAK_QUIET_RESET_MS = 12_000L
+        const val STREAK_QUIET_RESET_MS = 35_000L
+        const val TRANSIENT_HTTP_RETRY_DELAY_MS = 1_500L
 
         fun isAudioMuxHlsUrl(url: String): Boolean {
             return url.contains("/proxy/hls/", ignoreCase = true)
+        }
+
+        fun isWithinRetryStreak(
+            lastHitMs: Long,
+            streakStartMs: Long,
+            nowMs: Long,
+            ceilingMs: Long,
+            quietResetMs: Long = STREAK_QUIET_RESET_MS
+        ): Boolean {
+            if (lastHitMs == 0L) return false
+            return (nowMs - lastHitMs) <= quietResetMs && (nowMs - streakStartMs) <= ceilingMs
+        }
+
+        fun computeUpdatedStreakStartMs(
+            lastHitMs: Long,
+            currentStreakStartMs: Long,
+            nowMs: Long,
+            quietResetMs: Long = STREAK_QUIET_RESET_MS
+        ): Long {
+            return if (lastHitMs == 0L || currentStreakStartMs == 0L || nowMs - lastHitMs > quietResetMs) {
+                nowMs
+            } else {
+                currentStreakStartMs
+            }
+        }
+
+        fun computeTransientHttpRetryDelayMs(
+            statusCode: Int,
+            errorCount: Int,
+            requestUrl: String
+        ): Long? {
+            if (errorCount == 1 && (statusCode == 502 || statusCode == 504) && isAudioMuxHlsUrl(requestUrl)) {
+                return TRANSIENT_HTTP_RETRY_DELAY_MS
+            }
+            return null
         }
 
         fun parseRetryAfterMs(httpError: HttpDataSource.InvalidResponseCodeException): Long? {

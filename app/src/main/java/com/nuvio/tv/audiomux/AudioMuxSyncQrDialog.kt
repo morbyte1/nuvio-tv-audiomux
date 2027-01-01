@@ -171,7 +171,7 @@ fun AudioMuxHealthDiagnosticsCard(
                 fontWeight = FontWeight.SemiBold,
                 color = colors.TextPrimary
             )
-            AudioMuxStatusBadge(health = health)
+            AudioMuxStatusBadge(health = health, showOnlyWhenOffline = false)
         }
 
         if (!health.online) {

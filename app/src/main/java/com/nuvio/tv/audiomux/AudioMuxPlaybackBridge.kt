@@ -2,6 +2,9 @@ package com.nuvio.tv.audiomux
 
 import android.os.SystemClock
 import com.nuvio.tv.domain.model.Stream
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -24,11 +27,39 @@ object AudioMuxPlaybackBridge {
     private val _statusStage = MutableStateFlow<String?>(null)
     val statusStage: StateFlow<String?> = _statusStage.asStateFlow()
 
+    data class HudNotice(
+        val message: String,
+        val inProgress: Boolean = false,
+        val id: Long = System.nanoTime()
+    )
+
+    private val _hudNotice = MutableStateFlow<HudNotice?>(null)
+    val hudNotice: StateFlow<HudNotice?> = _hudNotice.asStateFlow()
+
+    fun showHudNotice(message: String, inProgress: Boolean = false) {
+        _hudNotice.value = HudNotice(message = message, inProgress = inProgress)
+    }
+
+    fun clearHudNotice(expectedId: Long? = null) {
+        if (expectedId == null || _hudNotice.value?.id == expectedId) {
+            _hudNotice.value = null
+        }
+    }
+
     private val _activeUrl = MutableStateFlow<String?>(null)
     val activeUrl: StateFlow<String?> = _activeUrl.asStateFlow()
 
+    private const val DEFAULT_SERVER_ACTIVITY_WINDOW_MS = 15_000L
+    private val clockOriginNanos: Long = System.nanoTime()
+
     @Volatile
     private var lastBackendStatusAtMs: Long = 0L
+
+    @Volatile
+    private var lastServerActivityAtMs: Long = 0L
+
+    @Volatile
+    private var activeDiagnosisJob: Job? = null
 
     @Volatile
     var lastActiveUrl: String? = null
@@ -147,6 +178,13 @@ object AudioMuxPlaybackBridge {
         return current
     }
 
+    fun hideUrlForSession(url: String) {
+        val clean = url.trim()
+        if (clean.isEmpty()) return
+        hiddenUrls.add(clean)
+        sessionQueue?.hideForSession(clean)
+    }
+
     fun isHiddenInSession(url: String?): Boolean {
         if (url.isNullOrBlank()) return false
         return hiddenUrls.contains(url.trim())
@@ -156,20 +194,53 @@ object AudioMuxPlaybackBridge {
         hiddenUrls.clear()
     }
 
+    private fun nowMs(): Long = ((System.nanoTime() - clockOriginNanos) / 1_000_000L).coerceAtLeast(1L)
+
+    fun noteServerActivity() {
+        lastServerActivityAtMs = nowMs()
+    }
+
+    fun hadRecentServerActivity(windowMs: Long = DEFAULT_SERVER_ACTIVITY_WINDOW_MS): Boolean {
+        if (windowMs <= 0L) return false
+        val last = lastServerActivityAtMs
+        if (last == 0L) return false
+        val elapsed = nowMs() - last
+        return elapsed in 0L..windowMs
+    }
+
+    fun setActiveDiagnosisJob(job: Job?) {
+        val previous = activeDiagnosisJob
+        if (previous != null && previous !== job && previous.isActive) {
+            previous.cancel()
+        }
+        activeDiagnosisJob = job
+    }
+
+    fun cancelPendingDiagnosis() {
+        val pending = activeDiagnosisJob
+        activeDiagnosisJob = null
+        pending?.cancel()
+    }
+
     suspend fun fetchHealthForActiveServer(): AudioMuxHealthStatus? {
         val origin = extractOrigin(lastActiveUrl) ?: return null
-        return healthClient.check(origin)
+        return healthClient.check(origin).also { status ->
+            if (status.online) noteServerActivity()
+        }
     }
 
     /**
      * Consulta o endpoint público `/proxy/hls/:token/status` e atualiza a mensagem de progresso.
      * Retorna `false` apenas quando o servidor não suporta o endpoint (404/405/501) para interromper o polling.
      */
-    suspend fun pollBackendStatusOnce(): Boolean {
-        val statusUrl = activeStatusUrl() ?: return false
+    suspend fun pollBackendStatusOnce(streamUrlOverride: String? = null): Boolean {
+        val candidateUrl = streamUrlOverride?.takeIf { it.isNotBlank() } ?: lastActiveUrl
+        val statusUrl = AudioMuxStatusClient.buildStatusUrlFromStreamUrl(candidateUrl) ?: return true
         return when (val result = statusClient.fetchStatus(statusUrl)) {
             is AudioMuxStatusFetchResult.Success -> {
                 lastBackendStatusAtMs = SystemClock.elapsedRealtime()
+                noteServerActivity()
+                extractOrigin(candidateUrl)?.let { AudioMuxHealthMonitor.markObservedOnlineShared(it) }
                 _statusStage.value = result.status.stage
                 _statusMessage.value = result.status.formattedBannerText()
                 true
@@ -187,7 +258,11 @@ object AudioMuxPlaybackBridge {
     }
 
     fun noteStreamStarted(url: String?) {
+        cancelPendingDiagnosis()
         if (isAudioMuxStreamUrl(url)) {
+            if (extractOrigin(url) != extractOrigin(lastActiveUrl)) {
+                lastServerActivityAtMs = 0L
+            }
             lastActiveUrl = url
             _activeUrl.value = url
             lastBackendStatusAtMs = 0L
@@ -197,6 +272,7 @@ object AudioMuxPlaybackBridge {
             lastActiveUrl = null
             _activeUrl.value = null
             lastBackendStatusAtMs = 0L
+            lastServerActivityAtMs = 0L
             _statusStage.value = null
             _statusMessage.value = null
         }
@@ -222,15 +298,47 @@ object AudioMuxPlaybackBridge {
     }
 
     fun clear() {
+        cancelPendingDiagnosis()
         lastBackendStatusAtMs = 0L
+        lastServerActivityAtMs = 0L
         _statusStage.value = null
         _statusMessage.value = null
+    }
+
+    suspend fun diagnosePlaybackErrorAndTranslate(
+        streamUrl: String?,
+        httpCode: Int?,
+        isNetworkConnectError: Boolean,
+        isSeekInProgress: Boolean
+    ): String {
+        val targetUrl = streamUrl ?: lastActiveUrl
+        val origin = extractOrigin(targetUrl)
+        val online = if (origin != null) {
+            healthClient.check(origin).online.also { isOnline ->
+                if (isOnline) noteServerActivity()
+            }
+        } else {
+            null
+        }
+        val msg = AudioMuxErrorTranslator.translatePlaybackError(
+            httpCode = httpCode,
+            isNetworkConnectError = isNetworkConnectError,
+            isSeekInProgress = isSeekInProgress,
+            requestUrl = targetUrl,
+            serverOnline = online,
+            hadRecentServerActivity = hadRecentServerActivity()
+        )
+        currentCoroutineContext().ensureActive()
+        _statusMessage.value = msg
+        return msg
     }
 
     suspend fun diagnoseServerAndTranslate(streamUrl: String?, statusCode: Int): String {
         val origin = extractOrigin(streamUrl ?: lastActiveUrl)
         val online = if (origin != null) {
-            healthClient.check(origin).online
+            healthClient.check(origin).online.also { isOnline ->
+                if (isOnline) noteServerActivity()
+            }
         } else {
             null
         }
@@ -239,6 +347,7 @@ object AudioMuxPlaybackBridge {
             requestUrl = streamUrl,
             serverOnline = online
         )
+        currentCoroutineContext().ensureActive()
         _statusMessage.value = msg
         return msg
     }

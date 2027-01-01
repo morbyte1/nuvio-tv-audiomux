@@ -43,6 +43,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.domain.model.Stream
 import com.nuvio.tv.ui.screens.settings.SettingsDialogActionButton
+import com.nuvio.tv.ui.screens.stream.streamLongPress
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.v2.appearance.LocalV2Appearance
 import com.nuvio.tv.ui.v2.components.GlassRole
@@ -73,14 +74,20 @@ fun AudioMuxInPlayerSourcesPanel(
     modifier: Modifier = Modifier,
     title: String = "Fontes",
     subtitle: String = "Mantém o minuto atual",
-    onNextSource: (() -> Unit)? = null
+    canonicalId: String? = null,
+    contentType: String? = null,
+    serverUrl: String = "",
+    profileId: String? = null,
+    onCacheDeleted: () -> Unit = {}
 ) {
     val colors = NuvioTheme.colors
     val extendedColors = NuvioTheme.extendedColors
     val v2 = LocalV2Appearance.current != null
     val panelShape = RoundedCornerShape(topStart = NuvioTheme.radii.xxl, bottomStart = NuvioTheme.radii.xxl)
+    var contextItem by remember { mutableStateOf<AudioMuxClassifiedStream?>(null) }
+    var hiddenVersion by remember { mutableStateOf(0) }
 
-    val hiddenSnapshot = AudioMuxPlaybackBridge.hiddenSessionUrlsSnapshot()
+    val hiddenSnapshot = remember(hiddenVersion) { AudioMuxPlaybackBridge.hiddenSessionUrlsSnapshot() }
     val classified = remember(rawStreams, hiddenSnapshot) {
         val visible = rawStreams.filterNot { stream ->
             val url = stream.url?.trim().orEmpty()
@@ -136,16 +143,6 @@ fun AudioMuxInPlayerSourcesPanel(
                 SettingsDialogActionButton(text = "Atualizar", onClick = onReload)
                 SettingsDialogActionButton(text = "Fechar", onClick = onClose)
             }
-        }
-
-        if (onNextSource != null && classified.size > 1) {
-            Spacer(modifier = Modifier.height(NuvioTheme.spacing.xs))
-            SettingsDialogActionButton(
-                text = "Próxima fonte",
-                primary = true,
-                onClick = onNextSource,
-                modifier = Modifier.fillMaxWidth()
-            )
         }
 
         Spacer(modifier = Modifier.height(NuvioTheme.spacing.sm))
@@ -222,6 +219,7 @@ fun AudioMuxInPlayerSourcesPanel(
                                     AudioMuxPlaybackBridge.setOrderedQueue(orderedRaw, item.stream)
                                     onStreamSelected(item.stream)
                                 },
+                                onLongPress = { contextItem = item },
                                 modifier = itemModifier
                             )
                         }
@@ -229,6 +227,25 @@ fun AudioMuxInPlayerSourcesPanel(
                 }
             }
         }
+    }
+
+    contextItem?.let { selected ->
+        AudioMuxSourceContextDialog(
+            item = selected,
+            canonicalId = canonicalId,
+            contentType = contentType,
+            serverUrl = serverUrl.ifBlank { AudioMuxPlaybackBridge.activeOriginUrl().orEmpty() },
+            profileId = profileId,
+            onDismiss = { contextItem = null },
+            onBlockedOrHidden = { url ->
+                AudioMuxPlaybackBridge.hideUrlForSession(url)
+                hiddenVersion++
+            },
+            onCacheDeleted = {
+                onCacheDeleted()
+                onReload()
+            }
+        )
     }
 }
 
@@ -238,6 +255,7 @@ private fun AudioMuxInPlayerSourceRow(
     item: AudioMuxClassifiedStream,
     isCurrent: Boolean,
     onClick: () -> Unit,
+    onLongPress: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -295,6 +313,7 @@ private fun AudioMuxInPlayerSourceRow(
             modifier
                 .fillMaxWidth()
                 .onFocusChanged { focused = it.isFocused }
+                .streamLongPress(onLongPress)
                 .nuvioV2Focus(focused, shape, stationary = true)
                 .nuvioGlass(GlassRole.CONTROL, focused, shape, clipContent = false)
                 .nuvioRemoteClick(onClick)
@@ -314,6 +333,7 @@ private fun AudioMuxInPlayerSourceRow(
             modifier = modifier
                 .fillMaxWidth()
                 .onFocusChanged { focused = it.isFocused }
+                .streamLongPress(onLongPress)
                 .then(with(ObsidianGlass) { Modifier.originalCutRing(shape, { focused }, cutRing) }),
             colors = CardDefaults.colors(containerColor = body, focusedContainerColor = body),
             border = CardDefaults.border(

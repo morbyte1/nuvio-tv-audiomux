@@ -1,10 +1,13 @@
 package com.nuvio.tv.audiomux
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -69,44 +72,100 @@ class AudioMuxHealthClient @Inject constructor() {
             )
         }
         val healthUrl = "$normalized/health"
-        val request = Request.Builder()
-            .url(healthUrl)
-            .header("Accept", "application/json")
-            .get()
-            .build()
-
-        runCatching {
-            client.newCall(request).execute().use { response ->
-                val body = response.body?.string().orEmpty()
-                if (!response.isSuccessful) {
-                    return@use AudioMuxHealthStatus(
-                        online = false,
-                        checkedUrl = normalized,
-                        errorMessage = "Servidor respondeu com HTTP ${response.code}."
-                    )
-                }
-                val json = JSONObject(body)
-                AudioMuxHealthStatus(
-                    online = true,
-                    ok = json.optBoolean("ok", false),
-                    status = json.optString("status", "ok"),
-                    uptimeSeconds = json.optLong("uptimeSeconds", 0L),
-                    ffmpegAvailable = json.optBoolean("ffmpegAvailable", false),
-                    ffprobeAvailable = json.optBoolean("ffprobeAvailable", false),
-                    activeHlsJobs = json.optInt("activeHlsJobs", 0),
-                    completedCaches = json.optInt("completedCaches", 0),
-                    cacheDiskMb = json.optDouble("cacheDiskMb", 0.0).takeIf { !it.isNaN() } ?: 0.0,
-                    cacheRamMb = json.optDouble("cacheRamMb", 0.0).takeIf { !it.isNaN() } ?: 0.0,
-                    diskFreeMb = json.optDouble("diskFreeMb", 0.0).takeIf { !it.isNaN() } ?: 0.0,
-                    diskTotalMb = json.optDouble("diskTotalMb", 0.0).takeIf { !it.isNaN() } ?: 0.0,
-                    checkedUrl = normalized
-                )
-            }
+        val request = runCatching {
+            Request.Builder()
+                .url(healthUrl)
+                .header("Accept", "application/json")
+                .get()
+                .build()
         }.getOrElse {
-            AudioMuxHealthStatus(
+            return@withContext AudioMuxHealthStatus(
                 online = false,
                 checkedUrl = normalized,
-                errorMessage = "Servidor offline na rede."
+                errorMessage = "URL do servidor inválida."
+            )
+        }
+
+        repeat(2) { attempt ->
+            try {
+                client.newCall(request).execute().use { response ->
+                    val body = response.body?.string().orEmpty()
+                    return@withContext parseHealthResponse(response.code, body, normalized)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: IOException) {
+                if (attempt == 0) {
+                    delay(IO_RETRY_DELAY_MS)
+                }
+            }
+        }
+        AudioMuxHealthStatus(
+            online = false,
+            checkedUrl = normalized,
+            errorMessage = "Servidor offline na rede."
+        )
+    }
+
+    companion object {
+        const val IO_RETRY_DELAY_MS = 500L
+
+        fun parseHealthResponse(
+            httpCode: Int,
+            rawBody: String,
+            normalizedUrl: String
+        ): AudioMuxHealthStatus {
+            val isSuccess = httpCode in 200..299
+            if (!isSuccess && httpCode != 503) {
+                return AudioMuxHealthStatus(
+                    online = false,
+                    checkedUrl = normalizedUrl,
+                    errorMessage = "Servidor respondeu com HTTP $httpCode."
+                )
+            }
+
+            val json = runCatching { JSONObject(rawBody) }.getOrNull()
+            if (json == null) {
+                return AudioMuxHealthStatus(
+                    online = false,
+                    checkedUrl = normalizedUrl,
+                    errorMessage = if (isSuccess) {
+                        "Resposta inválida de saúde do servidor."
+                    } else {
+                        "Servidor respondeu com HTTP $httpCode."
+                    }
+                )
+            }
+
+            if (httpCode == 503 && !json.has("status") && !json.has("ffmpegAvailable")) {
+                return AudioMuxHealthStatus(
+                    online = false,
+                    checkedUrl = normalizedUrl,
+                    errorMessage = "Servidor respondeu com HTTP $httpCode."
+                )
+            }
+
+            val defaultStatus = if (isSuccess) "ok" else "degraded"
+            val parsedStatus = if (json.isNull("status")) {
+                defaultStatus
+            } else {
+                json.optString("status", defaultStatus).ifBlank { defaultStatus }
+            }
+
+            return AudioMuxHealthStatus(
+                online = true,
+                ok = if (isSuccess) json.optBoolean("ok", false) else false,
+                status = parsedStatus,
+                uptimeSeconds = json.optLong("uptimeSeconds", 0L),
+                ffmpegAvailable = json.optBoolean("ffmpegAvailable", false),
+                ffprobeAvailable = json.optBoolean("ffprobeAvailable", false),
+                activeHlsJobs = json.optInt("activeHlsJobs", 0),
+                completedCaches = json.optInt("completedCaches", 0),
+                cacheDiskMb = json.optDouble("cacheDiskMb", 0.0).takeIf { it.isFinite() } ?: 0.0,
+                cacheRamMb = json.optDouble("cacheRamMb", 0.0).takeIf { it.isFinite() } ?: 0.0,
+                diskFreeMb = json.optDouble("diskFreeMb", 0.0).takeIf { it.isFinite() } ?: 0.0,
+                diskTotalMb = json.optDouble("diskTotalMb", 0.0).takeIf { it.isFinite() } ?: 0.0,
+                checkedUrl = normalizedUrl
             )
         }
     }

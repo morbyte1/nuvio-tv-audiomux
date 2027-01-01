@@ -693,6 +693,8 @@ private fun StreamPage(
                 // Right side - Streams container
                 RightStreamSection(
                     runtimeMinutes = page.runtime,
+                    audioMuxCanonicalId = page.videoId,
+                    audioMuxContentType = page.contentType,
                     pluginFooter = pagePluginSearch?.takeIf { it.total > 0 }?.let { summary ->
                         { PluginSearchSummaryRow(summary = summary, onClick = { showPluginBreakdown = true }) }
                     },
@@ -1139,6 +1141,8 @@ private fun RightStreamSection(
     hazeState: HazeState?,
     modifier: Modifier = Modifier,
     runtimeMinutes: Int? = null,
+    audioMuxCanonicalId: String? = null,
+    audioMuxContentType: String? = null,
     pluginFooter: (@Composable () -> Unit)? = null
 ) {
     val isRtl = isRtlLayout()
@@ -1168,6 +1172,8 @@ private fun RightStreamSection(
                 onStreamSelected = onStreamSelected,
                 onRefresh = onRefresh,
                 onRetry = onRetry,
+                canonicalId = audioMuxCanonicalId,
+                contentType = audioMuxContentType,
                 viewModel = audioMuxStreamsVm
             )
         }

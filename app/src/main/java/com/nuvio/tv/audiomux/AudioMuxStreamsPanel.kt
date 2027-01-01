@@ -41,6 +41,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.domain.model.Stream
 import com.nuvio.tv.ui.screens.settings.SettingsDialogActionButton
+import com.nuvio.tv.ui.screens.stream.streamLongPress
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.v2.appearance.LocalV2Appearance
 import com.nuvio.tv.ui.v2.components.GlassRole
@@ -61,11 +62,10 @@ import javax.inject.Inject
 class AudioMuxStreamsViewModel @Inject constructor(
     val configStore: AudioMuxConfigStore,
     val sessionQueue: AudioMuxSessionQueue,
-    private val healthClient: AudioMuxHealthClient
+    private val healthMonitor: AudioMuxHealthMonitor
 ) : ViewModel() {
 
-    private val _healthStatus = MutableStateFlow<AudioMuxHealthStatus?>(null)
-    val healthStatus: StateFlow<AudioMuxHealthStatus?> = _healthStatus.asStateFlow()
+    val healthStatus: StateFlow<AudioMuxHealthStatus?> = healthMonitor.status
 
     val config = configStore.config
 
@@ -73,12 +73,9 @@ class AudioMuxStreamsViewModel @Inject constructor(
         AudioMuxPlaybackBridge.bindSessionQueue(sessionQueue)
     }
 
-    fun refreshHealth() {
+    fun refreshHealth(force: Boolean = false) {
         viewModelScope.launch {
-            val activeUrl = configStore.current().activeServerUrl
-            if (activeUrl.isNotBlank()) {
-                _healthStatus.value = healthClient.check(activeUrl)
-            }
+            healthMonitor.refreshIfConfigured(force = force)
         }
     }
 
@@ -107,17 +104,22 @@ fun AudioMuxStreamsPanel(
     onRefresh: () -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    canonicalId: String? = null,
+    contentType: String? = null,
     viewModel: AudioMuxStreamsViewModel = hiltViewModel()
 ) {
     val healthStatus by viewModel.healthStatus.collectAsState()
+    val config by viewModel.config.collectAsState(initial = AudioMuxConfig())
     val colors = NuvioTheme.colors
     val extendedColors = NuvioTheme.extendedColors
+    var contextItem by remember { mutableStateOf<AudioMuxClassifiedStream?>(null) }
+    var hiddenVersion by remember { mutableStateOf(0) }
 
     LaunchedEffect(Unit) {
-        viewModel.refreshHealth()
+        viewModel.refreshHealth(force = false)
     }
 
-    val classified = remember(rawStreams) {
+    val classified = remember(rawStreams, hiddenVersion) {
         viewModel.visibleStreams(rawStreams)
     }
     val orderedRaw = remember(classified) { classified.map { it.stream } }
@@ -151,7 +153,7 @@ fun AudioMuxStreamsPanel(
             SettingsDialogActionButton(
                 text = "Atualizar",
                 onClick = {
-                    viewModel.refreshHealth()
+                    viewModel.refreshHealth(force = true)
                     onRefresh()
                 }
             )
@@ -189,7 +191,7 @@ fun AudioMuxStreamsPanel(
                         text = "Tentar novamente",
                         primary = true,
                         onClick = {
-                            viewModel.refreshHealth()
+                            viewModel.refreshHealth(force = true)
                             onRetry()
                         }
                     )
@@ -231,7 +233,8 @@ fun AudioMuxStreamsPanel(
                                 onClick = {
                                     viewModel.prepareAndSelect(orderedRaw, item.stream)
                                     onStreamSelected(item.stream)
-                                }
+                                },
+                                onLongPress = { contextItem = item }
                             )
                         }
                     }
@@ -239,13 +242,31 @@ fun AudioMuxStreamsPanel(
             }
         }
     }
+
+    contextItem?.let { selected ->
+        AudioMuxSourceContextDialog(
+            item = selected,
+            canonicalId = canonicalId,
+            contentType = contentType,
+            serverUrl = config.activeServerUrl,
+            profileId = config.clientId.ifBlank { null },
+            onDismiss = { contextItem = null },
+            onBlockedOrHidden = { url ->
+                viewModel.sessionQueue.hideForSession(url)
+                AudioMuxPlaybackBridge.hideUrlForSession(url)
+                hiddenVersion++
+            },
+            onCacheDeleted = onRefresh
+        )
+    }
 }
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun AudioMuxStreamCard(
     item: AudioMuxClassifiedStream,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onLongPress: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
 
@@ -255,6 +276,7 @@ private fun AudioMuxStreamCard(
         modifier = Modifier
             .fillMaxWidth()
             .onFocusChanged { focused = it.isFocused }
+            .streamLongPress(onLongPress)
     ) {
         Column(
             modifier = Modifier

@@ -69,6 +69,7 @@ fun LoadingOverlay(
     sourceLine: String? = null,
     filename: String? = null,
     progress: Float? = null,
+    showCompactThrobber: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     var logoLoadFailed by remember(logoUrl) { mutableStateOf(false) }
@@ -276,6 +277,13 @@ fun LoadingOverlay(
                         }
                         if (!sourceLine.isNullOrBlank() || !filename.isNullOrBlank()) {
                             Spacer(modifier = Modifier.height(6.dp))
+                        }
+                        if (showCompactThrobber && !message.isNullOrBlank()) {
+                            com.nuvio.tv.audiomux.AudioMuxCompactThrobber(
+                                size = 18.dp,
+                                strokeWidth = 2.dp
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
                         }
                         Crossfade(
                             targetState = message?.takeIf { it.isNotBlank() },

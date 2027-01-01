@@ -253,6 +253,10 @@ class ProfileSyncService @Inject constructor(
     }
 
     suspend fun pullProfileLockStates(): Result<Map<Int, Boolean>> = withContext(Dispatchers.IO) {
+        if (authManager.authState.value !is AuthState.FullAccount) {
+            val localMap = profileManager.profiles.value.associate { it.id to offlinePinStore.hasPin(it.id) }
+            return@withContext Result.success(localMap)
+        }
         try {
             val response = withJwtRefreshRetry {
                 postgrest.rpc("sync_pull_profile_locks")
@@ -267,6 +271,19 @@ class ProfileSyncService @Inject constructor(
     }
 
     suspend fun setProfilePin(profileId: Int, pin: String, currentPin: String? = null): SetProfilePinResult = withContext(Dispatchers.IO) {
+        if (authManager.authState.value !is AuthState.FullAccount) {
+            if (offlinePinStore.hasPin(profileId)) {
+                if (currentPin.isNullOrBlank()) {
+                    return@withContext SetProfilePinResult.CurrentPinRequired
+                }
+                val verified = offlinePinStore.check(profileId, currentPin)
+                if (verified !is com.nuvio.tv.core.profile.OfflinePinVault.Answer.Unlocked) {
+                    return@withContext SetProfilePinResult.Failure(IllegalArgumentException("PIN atual incorreto."))
+                }
+            }
+            offlinePinStore.remember(profileId, pin)
+            return@withContext SetProfilePinResult.Success
+        }
         try {
             val params = buildJsonObject {
                 put("p_profile_id", profileId)
@@ -294,6 +311,19 @@ class ProfileSyncService @Inject constructor(
         e.message?.contains("Current PIN is required", ignoreCase = true) == true
 
     suspend fun clearProfilePin(profileId: Int, currentPin: String? = null): Result<Unit> = withContext(Dispatchers.IO) {
+        if (authManager.authState.value !is AuthState.FullAccount) {
+            if (offlinePinStore.hasPin(profileId)) {
+                if (currentPin.isNullOrBlank()) {
+                    return@withContext Result.failure(IllegalArgumentException("PIN atual obrigatório."))
+                }
+                val verified = offlinePinStore.check(profileId, currentPin)
+                if (verified !is com.nuvio.tv.core.profile.OfflinePinVault.Answer.Unlocked) {
+                    return@withContext Result.failure(IllegalArgumentException("PIN atual incorreto."))
+                }
+            }
+            offlinePinStore.forget(profileId)
+            return@withContext Result.success(Unit)
+        }
         try {
             val params = buildJsonObject {
                 put("p_profile_id", profileId)

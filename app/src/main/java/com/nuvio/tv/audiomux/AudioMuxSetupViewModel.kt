@@ -34,8 +34,11 @@ data class AudioMuxSetupUiState(
 
 @HiltViewModel
 class AudioMuxSetupViewModel @Inject constructor(
-    private val bootstrap: AudioMuxBootstrap
+    private val bootstrap: AudioMuxBootstrap,
+    private val accountSyncEngine: AudioMuxAccountSyncEngine
 ) : ViewModel() {
+
+    suspend fun syncAccountNow(): String = accountSyncEngine.syncNow()
 
     private val _uiState = MutableStateFlow(AudioMuxSetupUiState())
     val uiState: StateFlow<AudioMuxSetupUiState> = _uiState.asStateFlow()
@@ -147,6 +150,7 @@ class AudioMuxSetupViewModel @Inject constructor(
     private suspend fun testConnectionInternal(targetUrl: String) {
         _uiState.update { it.copy(isTesting = true, feedbackMessage = null) }
         val status = bootstrap.healthClient.check(targetUrl)
+        AudioMuxHealthMonitor.publish(status)
         _uiState.update {
             it.copy(
                 isTesting = false,

@@ -26,6 +26,9 @@ class OfflinePinStore @Inject constructor(@ApplicationContext context: Context) 
     fun remember(profileId: Int, pin: String) = vault.remember(profileId, pin)
     fun forget(profileId: Int) = vault.forget(profileId)
     fun forgetIfMatches(profileId: Int, pin: String) = vault.forgetIfMatches(profileId, pin)
+    fun hasPin(profileId: Int): Boolean = vault.hasPin(profileId)
+    fun exportHashRecord(profileId: Int): String? = vault.exportHashRecord(profileId)
+    fun importHashRecord(profileId: Int, record: String): Boolean = vault.importHashRecord(profileId, record)
     internal fun check(profileId: Int, pin: String): OfflinePinVault.Answer =
         vault.check(profileId, pin, System.currentTimeMillis())
 
@@ -65,6 +68,21 @@ internal class OfflinePinVault(
     fun forget(profileId: Int) {
         records.put(hashKey(profileId), null)
         records.put(triesKey(profileId), null)
+    }
+
+    fun hasPin(profileId: Int): Boolean = saved(profileId) != null
+
+    fun exportHashRecord(profileId: Int): String? {
+        val raw = records.get(hashKey(profileId))?.trim() ?: return null
+        return raw.takeIf { HASH_RECORD_REGEX.matches(it) }
+    }
+
+    fun importHashRecord(profileId: Int, record: String): Boolean {
+        val clean = record.trim()
+        if (!HASH_RECORD_REGEX.matches(clean)) return false
+        records.put(hashKey(profileId), clean)
+        records.put(triesKey(profileId), null)
+        return true
     }
 
     /** The server refused a PIN this box still accepts: it was changed somewhere else. */
@@ -133,5 +151,6 @@ internal class OfflinePinVault(
         private const val HASH_BITS = 160
         const val MAX_TRIES = 5
         const val WAIT_SECONDS = 300
+        private val HASH_RECORD_REGEX = Regex("^[1-9]\\d{3,6}:[0-9a-f]{2,64}:[0-9a-f]{20,128}$", RegexOption.IGNORE_CASE)
     }
 }

@@ -17,13 +17,19 @@ data class AudioMuxRemoteStatus(
     val cached: Boolean = false,
     val firstSegmentServed: Boolean = false
 ) {
-    fun formattedBannerText(): String {
-        val cleanMessage = message.trim()
-        val cleanDetail = detail?.trim().orEmpty()
-        return if (cleanDetail.isNotEmpty() && !cleanMessage.contains(cleanDetail, ignoreCase = true)) {
-            "$cleanMessage • $cleanDetail"
-        } else {
-            cleanMessage
+    fun formattedBannerText(): String = sanitizeStageMessage(message)
+
+    companion object {
+        fun sanitizeStageMessage(raw: String): String {
+            return raw
+                .replace("•", " ")
+                .replace("·", " ")
+                .replace("...", "")
+                .replace("…", "")
+                .replace(Regex("\\s+"), " ")
+                .trim()
+                .trimEnd('.', ' ', '—', '-')
+                .trim()
         }
     }
 }
@@ -70,11 +76,11 @@ class AudioMuxStatusClient(
     }
 
     companion object {
-        private val HLS_TOKEN_REGEX = Regex("^(https?://[^/]+(?:/.*?)?/proxy/hls/[^/?#]+)(?:/.*)?$", RegexOption.IGNORE_CASE)
+        private val STATUS_TOKEN_REGEX = Regex("^(https?://[^/]+(?:/.*?)?/proxy/(?:hls|smart)/[^/?#]+)(?:/.*)?$", RegexOption.IGNORE_CASE)
 
         fun buildStatusUrlFromStreamUrl(streamUrl: String?): String? {
             if (streamUrl.isNullOrBlank()) return null
-            val match = HLS_TOKEN_REGEX.find(streamUrl.trim()) ?: return null
+            val match = STATUS_TOKEN_REGEX.find(streamUrl.trim()) ?: return null
             val base = match.groupValues.getOrNull(1)?.trimEnd('/') ?: return null
             return "$base/status"
         }

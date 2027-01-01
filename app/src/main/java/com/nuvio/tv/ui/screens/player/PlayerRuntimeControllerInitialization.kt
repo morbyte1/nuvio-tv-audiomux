@@ -735,6 +735,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                     awaitSavedProgressLoad()
                     if (startSuperseded(initializationGeneration, "mpv_progress")) return@launch
                     if (preparingLimitPassed(initializationGeneration)) return@launch
+                    com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.noteStreamStarted(url)
                     initializeMpvPlayer(url = url, headers = headers, allowEngineFailover = allowEngineFailover)
                     fetchAddonSubtitles()
                 } finally {
@@ -2713,10 +2714,18 @@ internal fun PlayerRuntimeController.initializePlayer(
                         val detailedError = error.toDisplayMessage(context)
                         val audioMuxHttpCode = error.findInvalidResponseCodeException()?.responseCode
                         if (com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.isAudioMuxStreamUrl(currentStreamUrl)) {
-                            val friendlyMsg = com.nuvio.tv.audiomux.AudioMuxErrorTranslator.translateHttpError(
-                                statusCode = audioMuxHttpCode ?: 502,
+                            val isNetworkConnectError =
+                                error.findCause<java.net.ConnectException>() != null ||
+                                    error.findCause<java.net.NoRouteToHostException>() != null ||
+                                    error.findCause<java.net.UnknownHostException>() != null
+                            val isSeekInProgress = hasRenderedFirstFrame && _uiState.value.isBuffering
+                            val friendlyMsg = com.nuvio.tv.audiomux.AudioMuxErrorTranslator.translatePlaybackError(
+                                httpCode = audioMuxHttpCode,
+                                isNetworkConnectError = isNetworkConnectError,
+                                isSeekInProgress = isSeekInProgress,
                                 requestUrl = currentStreamUrl,
-                                serverOnline = null
+                                serverOnline = null,
+                                hadRecentServerActivity = com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.hadRecentServerActivity()
                             )
                             com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.notifyMessage(friendlyMsg)
                             if (audioMuxHttpCode == 410 || audioMuxHttpCode == 502) {
@@ -2730,15 +2739,17 @@ internal fun PlayerRuntimeController.initializePlayer(
                                     return
                                 }
                             }
-                            if (audioMuxHttpCode == null || audioMuxHttpCode == 502 || audioMuxHttpCode == 503) {
+                            if (audioMuxHttpCode == 502 || audioMuxHttpCode == 503 || audioMuxHttpCode == 504 || isNetworkConnectError) {
                                 val failingUrl = currentStreamUrl
-                                val failingCode = audioMuxHttpCode ?: 502
-                                scope.launch {
-                                    com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.diagnoseServerAndTranslate(
+                                val diagJob = scope.launch {
+                                    com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.diagnosePlaybackErrorAndTranslate(
                                         streamUrl = failingUrl,
-                                        statusCode = failingCode
+                                        httpCode = audioMuxHttpCode,
+                                        isNetworkConnectError = isNetworkConnectError,
+                                        isSeekInProgress = isSeekInProgress
                                     )
                                 }
+                                com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.setActiveDiagnosisJob(diagJob)
                             }
                         }
                         val audioDrmFailure = error.isAudioDrmFailure() &&

@@ -38,8 +38,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -103,6 +105,36 @@ fun AccountSettingsContent(
             }
 
             is AuthState.SignedOut -> {
+                if (com.nuvio.tv.BuildConfig.SUPABASE_URL.isBlank()) {
+                    item(key = "audiomux_local_sync") {
+                        var showSyncQr by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                        val audioMuxSetupVm: com.nuvio.tv.audiomux.AudioMuxSetupViewModel = androidx.hilt.navigation.compose.hiltViewModel()
+                        val audioMuxState by audioMuxSetupVm.uiState.collectAsState()
+                        val activeUrl = if (audioMuxState.useFallbackAsActive && audioMuxState.fallbackUrl.isNotBlank()) {
+                            audioMuxState.fallbackUrl
+                        } else {
+                            audioMuxState.serverUrl.ifBlank { audioMuxState.fallbackUrl }
+                        }
+                        SettingsActionButton(
+                            icon = Icons.Default.Sync,
+                            title = "Sincronização AudioMux (TV e Celular)",
+                            subtitle = "Sincronize perfis, PIN, biblioteca e assistidos pelo próprio servidor sem SimKL, MDBList ou Trakt.",
+                            onClick = { showSyncQr = true },
+                            modifier = if (initialFocusRequester != null) {
+                                Modifier.focusRequester(initialFocusRequester)
+                            } else {
+                                Modifier
+                            }
+                        )
+                        if (showSyncQr) {
+                            com.nuvio.tv.audiomux.AudioMuxAccountSyncDialog(
+                                serverUrl = activeUrl,
+                                onDismiss = { showSyncQr = false },
+                                onSyncNow = audioMuxSetupVm::syncAccountNow
+                            )
+                        }
+                    }
+                }
                 item(key = "account_signed_out_info") {
                     Text(
                         text = stringResource(R.string.account_sync_description),

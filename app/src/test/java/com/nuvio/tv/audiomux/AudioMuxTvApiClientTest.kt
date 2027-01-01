@@ -107,4 +107,30 @@ class AudioMuxTvApiClientTest {
         assertEquals(AudioMuxTvPairingPoll.Approved("tok_abc123"), approved)
         assertNull(AudioMuxTvApiClient.parsePairingPoll("""{"ok": true, "status": "approved", "token": ""}"""))
     }
+
+    @Test
+    fun `parseAutoSyncResponse le result offsetSeconds e confidence`() {
+        val outcome = AudioMuxTvApiClient.parseAutoSyncResponse(
+            """
+            {
+              "ok": true,
+              "mode": "auto",
+              "result": {
+                "applied": true,
+                "offsetSeconds": -1.45,
+                "confidence": "high",
+                "message": "Sincronizado"
+              }
+            }
+            """.trimIndent()
+        )
+        requireNotNull(outcome)
+        assertTrue(outcome.applied)
+        assertEquals(-1.45, outcome.offsetSeconds ?: 0.0, 0.001)
+        assertEquals("high", outcome.confidence)
+
+        val legacy = AudioMuxTvApiClient.parseAutoSyncResponse("""{"ok": true, "audioOffsetSeconds": 0.5}""")
+        requireNotNull(legacy)
+        assertEquals(0.5, legacy.offsetSeconds ?: 0.0, 0.001)
+    }
 }

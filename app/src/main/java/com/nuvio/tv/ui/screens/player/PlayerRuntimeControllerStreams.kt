@@ -1313,6 +1313,7 @@ internal fun PlayerRuntimeController.switchToSourceStream(
                 )
                 noteSpeedupHint(playbackUrl)
                 armStartCushion(playbackUrl)
+                com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.noteStreamStarted(playbackUrl)
                 mediaSourceFactory.prepareVodCache(
                     url = playbackUrl,
                     cacheKey = currentStreamCacheKey,

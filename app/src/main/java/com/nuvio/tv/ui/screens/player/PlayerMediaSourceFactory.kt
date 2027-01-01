@@ -2097,6 +2097,15 @@ private class PlayerLoadErrorHandlingPolicy : DefaultLoadErrorHandlingPolicy(6) 
                 )
                 return androidx.media3.common.C.TIME_UNSET
             }
+            val audioMuxTransientDelay = com.nuvio.tv.audiomux.AudioMuxLoadErrorHandlingPolicy
+                .computeTransientHttpRetryDelayMs(
+                    statusCode = code,
+                    errorCount = loadErrorInfo.errorCount,
+                    requestUrl = requestUrl
+                )
+            if (audioMuxTransientDelay != null) {
+                return audioMuxTransientDelay
+            }
             val refusals = PlaybackConnectionEvents.refusals
             if (RefusedLinkRetry.applies(
                     code = code,
@@ -2142,7 +2151,12 @@ private class PlayerLoadErrorHandlingPolicy : DefaultLoadErrorHandlingPolicy(6) 
             lastRateLimitWasAudioMuxHls = isAudioMuxHls503
             val now = android.os.SystemClock.elapsedRealtime()
             val last = rateLimitLastHitMs.getAndSet(now)
-            if (last == 0L || now - last > RATE_LIMIT_STREAK_QUIET_RESET_MS) {
+            val quietResetMs = if (isAudioMuxHls503) {
+                com.nuvio.tv.audiomux.AudioMuxLoadErrorHandlingPolicy.STREAK_QUIET_RESET_MS
+            } else {
+                RATE_LIMIT_STREAK_QUIET_RESET_MS
+            }
+            if (last == 0L || now - last > quietResetMs) {
                 rateLimitStreakStartMs.set(now)
             }
             val streakMs = now - rateLimitStreakStartMs.get()
@@ -2217,7 +2231,12 @@ private class PlayerLoadErrorHandlingPolicy : DefaultLoadErrorHandlingPolicy(6) 
             } else {
                 rateLimitCeilingMs()
             }
-            if (now - last <= RATE_LIMIT_STREAK_QUIET_RESET_MS &&
+            val quietResetMs = if (lastRateLimitWasAudioMuxHls) {
+                com.nuvio.tv.audiomux.AudioMuxLoadErrorHandlingPolicy.STREAK_QUIET_RESET_MS
+            } else {
+                RATE_LIMIT_STREAK_QUIET_RESET_MS
+            }
+            if (now - last <= quietResetMs &&
                 now - rateLimitStreakStartMs.get() <= activeCeilingMs
             ) {
                 // Active throttle streak within budget: never fatal on the retry count.

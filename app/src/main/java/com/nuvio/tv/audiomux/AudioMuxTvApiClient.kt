@@ -28,7 +28,15 @@ data class AudioMuxTvCapabilities(
     val blockSource: Boolean,
     val profile: Boolean,
     val caches: Boolean,
-    val prewarm: Boolean
+    val prewarm: Boolean,
+    val accountSync: Boolean = false
+)
+
+data class AudioMuxAutoSyncOutcome(
+    val applied: Boolean,
+    val offsetSeconds: Double?,
+    val confidence: String? = null,
+    val message: String? = null
 )
 
 data class AudioMuxTvAudioTrack(
@@ -122,9 +130,18 @@ class AudioMuxTvApiClient(
     private suspend fun <T> executeRequest(
         request: Request,
         parser: (String) -> T?
+    ): AudioMuxTvApiResult<T> = executeRequestWithClient(httpClient, request, parser)
+
+    internal suspend fun <T> executeRequestWithClient(
+        targetClient: OkHttpClient,
+        request: Request,
+        parser: (String) -> T?
     ): AudioMuxTvApiResult<T> = withContext(Dispatchers.IO) {
         runCatching {
-            httpClient.newCall(request).execute().use { response ->
+            targetClient.newCall(request).execute().use { response ->
+                val url = request.url
+                val origin = "${url.scheme}://${url.host}${if (url.port != 80 && url.port != 443) ":${url.port}" else ""}"
+                AudioMuxHealthMonitor.markObservedOnlineShared(origin)
                 val body = response.body?.string().orEmpty()
                 mapHttpResponse(response.code, body, parser)
             }
@@ -206,6 +223,31 @@ class AudioMuxTvApiClient(
         return executeRequest(req, Companion::parsePlaybackControls)
     }
 
+    private val autoSyncClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(5000, TimeUnit.MILLISECONDS)
+            .readTimeout(45000, TimeUnit.MILLISECONDS)
+            .writeTimeout(5000, TimeUnit.MILLISECONDS)
+            .retryOnConnectionFailure(false)
+            .build()
+    }
+
+    suspend fun adjustSyncDetailed(
+        serverUrl: String,
+        hlsToken: String,
+        deviceToken: String?,
+        autoSync: Boolean = true
+    ): AudioMuxTvApiResult<AudioMuxAutoSyncOutcome> {
+        val base = baseUrl(serverUrl)
+        val json = JSONObject().put("autoSync", autoSync)
+        val req = Request.Builder()
+            .url("$base/api/tv/v1/playback/$hlsToken/sync")
+            .withBearer(deviceToken)
+            .post(json.toString().toRequestBody(JSON_MEDIA_TYPE))
+            .build()
+        return executeRequestWithClient(autoSyncClient, req, Companion::parseAutoSyncResponse)
+    }
+
     suspend fun adjustSync(
         serverUrl: String,
         hlsToken: String,
@@ -226,16 +268,9 @@ class AudioMuxTvApiClient(
             .withBearer(deviceToken)
             .post(json.toString().toRequestBody(JSON_MEDIA_TYPE))
             .build()
-        return executeRequest(req) { body ->
-            runCatching {
-                val obj = JSONObject(body)
-                if (!obj.optBoolean("ok", false)) return@runCatching null
-                if (obj.has("audioOffsetSeconds") && !obj.isNull("audioOffsetSeconds")) {
-                    obj.optDouble("audioOffsetSeconds")
-                } else {
-                    0.0
-                }
-            }.getOrNull()
+        val targetClient = if (autoSync) autoSyncClient else httpClient
+        return executeRequestWithClient(targetClient, req) { body ->
+            parseAutoSyncResponse(body)?.offsetSeconds ?: 0.0
         }
     }
 
@@ -307,6 +342,54 @@ class AudioMuxTvApiClient(
             .url("$base/api/tv/v1/playback/$hlsToken/block-source")
             .withBearer(deviceToken)
             .post("{}".toRequestBody(JSON_MEDIA_TYPE))
+            .build()
+        return executeRequest(req) { raw ->
+            runCatching { JSONObject(raw).optBoolean("ok", false).takeIf { it } }.getOrNull()
+        }
+    }
+
+    suspend fun deleteCacheForSource(
+        serverUrl: String,
+        hlsToken: String,
+        deviceToken: String?
+    ): AudioMuxTvApiResult<Boolean> {
+        val base = baseUrl(serverUrl)
+        val req = Request.Builder()
+            .url("$base/api/tv/v1/playback/$hlsToken/delete-cache")
+            .withBearer(deviceToken)
+            .post("{}".toRequestBody(JSON_MEDIA_TYPE))
+            .build()
+        return executeRequest(req) { raw ->
+            runCatching {
+                val obj = JSONObject(raw)
+                if (!obj.optBoolean("ok", false)) return@runCatching null
+                obj.optBoolean("deleted", false)
+            }.getOrNull()
+        }
+    }
+
+    suspend fun prewarmTitle(
+        serverUrl: String,
+        deviceToken: String?,
+        canonicalId: String,
+        contentType: String,
+        episodesAhead: Int = 0,
+        profileId: String? = null,
+        hlsToken: String? = null
+    ): AudioMuxTvApiResult<Boolean> {
+        val base = baseUrl(serverUrl)
+        val type = if (contentType.equals("series", ignoreCase = true)) "series" else "movie"
+        val json = JSONObject().apply {
+            put("canonicalId", canonicalId.trim())
+            put("type", type)
+            put("episodesAhead", episodesAhead.coerceIn(0, 5))
+            if (!profileId.isNullOrBlank()) put("profileId", profileId.trim().take(48))
+            if (!hlsToken.isNullOrBlank()) put("hlsToken", hlsToken.trim())
+        }
+        val req = Request.Builder()
+            .url("$base/api/tv/v1/prewarm")
+            .withBearer(deviceToken)
+            .post(json.toString().toRequestBody(JSON_MEDIA_TYPE))
             .build()
         return executeRequest(req) { raw ->
             runCatching { JSONObject(raw).optBoolean("ok", false).takeIf { it } }.getOrNull()
@@ -397,7 +480,30 @@ class AudioMuxTvApiClient(
                 blockSource = features.optBoolean("blockSource", false),
                 profile = features.optBoolean("profile", false),
                 caches = features.optBoolean("caches", false),
-                prewarm = features.optBoolean("prewarm", false)
+                prewarm = features.optBoolean("prewarm", false),
+                accountSync = features.optBoolean("accountSync", false)
+            )
+        }.getOrNull()
+
+        fun parseAutoSyncResponse(rawBody: String): AudioMuxAutoSyncOutcome? = runCatching {
+            val obj = JSONObject(rawBody)
+            if (!obj.optBoolean("ok", false)) return null
+            val res = obj.optJSONObject("result")
+            val offset = when {
+                res != null && res.has("offsetSeconds") && !res.isNull("offsetSeconds") ->
+                    res.optDouble("offsetSeconds").takeIf { !it.isNaN() }
+                obj.has("audioOffsetSeconds") && !obj.isNull("audioOffsetSeconds") ->
+                    obj.optDouble("audioOffsetSeconds").takeIf { !it.isNaN() }
+                else -> null
+            }
+            val confidence = res?.optString("confidence", "")?.trim()?.takeIf { it.isNotEmpty() && it != "null" }
+            val message = res?.optString("message", "")?.trim()?.takeIf { it.isNotEmpty() && it != "null" }
+            val applied = res?.optBoolean("applied", true) ?: true
+            AudioMuxAutoSyncOutcome(
+                applied = applied,
+                offsetSeconds = offset,
+                confidence = confidence,
+                message = message
             )
         }.getOrNull()
 

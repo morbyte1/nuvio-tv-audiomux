@@ -98,7 +98,12 @@ fun AudioMuxLiveControlsDialog(
                         controls = controls?.copy(audioOffsetSeconds = nextOffset)
                     }
                     statusMessage = if (auto) {
-                        "Auto-Sync disparado no servidor."
+                        val off = nextOffset ?: 0.0
+                        if (kotlin.math.abs(off) < 0.05) {
+                            "Auto-Sync concluído — áudio alinhado."
+                        } else {
+                            String.format(Locale.US, "Auto-Sync concluído (%.2fs).", off)
+                        }
                     } else {
                         String.format(Locale.US, "Offset aplicado: %.2fs", nextOffset ?: 0.0)
                     }

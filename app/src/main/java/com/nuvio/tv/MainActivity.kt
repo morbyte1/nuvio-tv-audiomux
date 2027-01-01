@@ -575,6 +575,22 @@ open class MainActivity : ComponentActivity() {
                 audioMuxConfigStore.config.map<com.nuvio.tv.audiomux.AudioMuxConfig, com.nuvio.tv.audiomux.AudioMuxConfig?> { it }
             }
             val audioMuxConfig by audioMuxConfigFlow.collectAsState(initial = null)
+            LaunchedEffect(audioMuxConfig?.isConfigured, audioMuxConfig?.activeServerUrl) {
+                if (audioMuxConfig?.isConfigured == true) {
+                    val cfg = audioMuxConfig!!
+                    val primary = cfg.activeServerUrl
+                    val fallback = if (cfg.useFallbackAsActive) cfg.serverUrl else cfg.fallbackUrl
+                    val checker = com.nuvio.tv.audiomux.AudioMuxHealthClient()
+                    val primaryStatus = checker.check(primary)
+                    val resolved = if (!primaryStatus.online && fallback.isNotBlank() && fallback != primary) {
+                        val fbStatus = checker.check(fallback)
+                        if (fbStatus.online) fbStatus else primaryStatus
+                    } else {
+                        primaryStatus
+                    }
+                    com.nuvio.tv.audiomux.AudioMuxHealthMonitor.publish(resolved)
+                }
+            }
             var onboardingProfileSyncInProgress by remember { mutableStateOf(false) }
             val hasSeenAuthQrFlow = remember(appOnboardingDataStore) {
                 appOnboardingDataStore.hasSeenAuthQrOnFirstLaunch.map<Boolean, Boolean?> { it }

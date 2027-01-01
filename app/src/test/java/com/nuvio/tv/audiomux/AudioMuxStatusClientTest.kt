@@ -8,7 +8,7 @@ import org.junit.Test
 class AudioMuxStatusClientTest {
 
     @Test
-    fun `buildStatusUrlFromStreamUrl deriva endpoint status a partir de master ou segmento`() {
+    fun `buildStatusUrlFromStreamUrl deriva endpoint status a partir de master smart ou segmento`() {
         assertEquals(
             "http://192.168.1.50:7000/proxy/hls/abc123/status",
             AudioMuxStatusClient.buildStatusUrlFromStreamUrl("http://192.168.1.50:7000/proxy/hls/abc123/master.m3u8")
@@ -17,13 +17,17 @@ class AudioMuxStatusClientTest {
             "https://tv.tailnet.ts.net/audiomux/proxy/hls/hls1.xyz/status",
             AudioMuxStatusClient.buildStatusUrlFromStreamUrl("https://tv.tailnet.ts.net/audiomux/proxy/hls/hls1.xyz/vseg_00001.m4s")
         )
+        assertEquals(
+            "http://192.168.1.50:7000/proxy/smart/smt987/status",
+            AudioMuxStatusClient.buildStatusUrlFromStreamUrl("http://192.168.1.50:7000/proxy/smart/smt987")
+        )
         assertNull(
             AudioMuxStatusClient.buildStatusUrlFromStreamUrl("http://192.168.1.50:7000/proxy/direct/abc123")
         )
     }
 
     @Test
-    fun `parseJson formata mensagem com detalhe sem duplicar`() {
+    fun `parseJson exibe apenas uma mensagem limpa sem ponto nem reticencias`() {
         val parsed = AudioMuxStatusClient.parseJson(
             """
             {
@@ -41,7 +45,7 @@ class AudioMuxStatusClientTest {
         requireNotNull(parsed)
         assertEquals("generating_segments", parsed.stage)
         assertEquals(
-            "Preparando vídeo para reprodução... • 2 segmento(s) prontos",
+            "Preparando vídeo para reprodução",
             parsed.formattedBannerText()
         )
         assertEquals(2, parsed.bufferedSegments)

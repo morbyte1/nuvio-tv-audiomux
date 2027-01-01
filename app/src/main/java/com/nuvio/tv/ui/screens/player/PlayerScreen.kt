@@ -39,6 +39,7 @@ import com.nuvio.tv.ui.util.isRtlLayout
 import android.graphics.RectF
 import com.nuvio.tv.ui.theme.NuvioMotion
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 import com.nuvio.tv.ui.components.NuvioNoticePill
 import com.nuvio.tv.ui.theme.NuvioTheme
@@ -1931,7 +1932,12 @@ fun PlayerScreen(
         // Controls remain above that window, preserving the existing overlay ordering.
         val certificateQuestion = uiState.certificateQuestion.matching(uiState.error)
         val audioMuxStatus by com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.statusMessage.collectAsState()
+        val audioMuxHudNotice by com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.hudNotice.collectAsState()
         val audioMuxActiveUrl by com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.activeUrl.collectAsState()
+        val audioMuxScope = rememberCoroutineScope()
+        var showNextSourceConfirm by remember { mutableStateOf(false) }
+        var pendingNextSourceLabel by remember { mutableStateOf<String?>(null) }
+        var isAutoSyncRunning by remember { mutableStateOf(false) }
         val isAudioMuxSession = audioMuxActiveUrl != null ||
             com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.isAudioMuxStreamUrl(uiState.currentStreamUrl) ||
             com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.isServerConfigured()
@@ -1948,6 +1954,67 @@ fun PlayerScreen(
                 viewModel.onEvent(PlayerEvent.OnShowSourcesPanel)
             }
         }
+        val requestNextSourceConfirm: () -> Unit = {
+            val raw = uiState.sourceAllStreams.ifEmpty { uiState.sourceFilteredStreams }
+            val next = com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.nextSourceInOrder(
+                fallbackRawStreams = raw,
+                currentUrl = uiState.currentStreamUrl ?: audioMuxActiveUrl
+            )
+            pendingNextSourceLabel = next?.name?.replace('\n', ' ')?.trim()?.takeIf { it.isNotBlank() }
+            showNextSourceConfirm = true
+        }
+        val triggerAudioMuxAutoSync: () -> Unit = {
+            if (!isAutoSyncRunning) {
+                val originUrl = com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.activeOriginUrl()
+                val hlsToken = com.nuvio.tv.audiomux.AudioMuxTvApiClient.extractHlsTokenFromUrl(
+                    audioMuxActiveUrl ?: uiState.currentStreamUrl
+                )
+                if (originUrl == null || hlsToken == null) {
+                    audioMuxScope.launch {
+                        com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.showHudNotice("Auto-Sync disponível apenas para fontes HLS do servidor")
+                        val noticeId = com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.hudNotice.value?.id
+                        kotlinx.coroutines.delay(3_200L)
+                        com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.clearHudNotice(noticeId)
+                    }
+                } else {
+                    isAutoSyncRunning = true
+                    viewModel.onEvent(PlayerEvent.OnHideControls)
+                    audioMuxScope.launch {
+                        com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.showHudNotice(
+                            "Iniciando sincronização automática",
+                            inProgress = true
+                        )
+                        val result = com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.tvApiClient.adjustSyncDetailed(
+                            serverUrl = originUrl,
+                            hlsToken = hlsToken,
+                            deviceToken = com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.deviceTokenOrNull(),
+                            autoSync = true
+                        )
+                        val finalMsg = when (result) {
+                            is com.nuvio.tv.audiomux.AudioMuxTvApiResult.Success -> {
+                                val off = result.value.offsetSeconds ?: 0.0
+                                if (kotlin.math.abs(off) < 0.05) {
+                                    "Sincronização concluída — áudio alinhado"
+                                } else {
+                                    String.format(java.util.Locale.US, "Sincronização concluída (%.2fs)", off)
+                                }
+                            }
+                            com.nuvio.tv.audiomux.AudioMuxTvApiResult.PairingRequired ->
+                                "Pareie a TV nas configurações para usar Auto-Sync"
+                            com.nuvio.tv.audiomux.AudioMuxTvApiResult.NotSupported ->
+                                "Atualize o servidor para usar Auto-Sync"
+                            is com.nuvio.tv.audiomux.AudioMuxTvApiResult.Error ->
+                                "Não foi possível sincronizar automaticamente"
+                        }
+                        com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.showHudNotice(finalMsg, inProgress = false)
+                        val noticeId = com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.hudNotice.value?.id
+                        isAutoSyncRunning = false
+                        kotlinx.coroutines.delay(3_500L)
+                        com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.clearHudNotice(noticeId)
+                    }
+                }
+            }
+        }
         val shouldPollAudioMuxStatus = isAudioMuxSession && uiState.error == null &&
             !postPlayRecommendationState.isVisible &&
             (uiState.showLoadingOverlay || uiState.isBuffering)
@@ -1955,12 +2022,33 @@ fun PlayerScreen(
             active = shouldPollAudioMuxStatus,
             streamUrl = audioMuxActiveUrl ?: uiState.currentStreamUrl
         )
+        if (showNextSourceConfirm) {
+            LaunchedEffect(Unit) {
+                while (true) {
+                    viewModel.onEvent(PlayerEvent.OnResetHideTimer)
+                    kotlinx.coroutines.delay(1_000L)
+                }
+            }
+            com.nuvio.tv.audiomux.AudioMuxNextSourceConfirmDialog(
+                nextSourceLabel = pendingNextSourceLabel,
+                onConfirm = goToNextSourceInOrder,
+                onDismiss = { showNextSourceConfirm = false }
+            )
+        }
         Box(Modifier.fillMaxSize().zIndex(3f).hdrOverlayDim(dimHdr)) {
-            if (isAudioMuxSession && !audioMuxStatus.isNullOrBlank() && uiState.error == null &&
+            com.nuvio.tv.audiomux.AudioMuxTopHudNoticePill(
+                notice = if (uiState.error == null && !postPlayRecommendationState.isVisible) audioMuxHudNotice else null,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 28.dp)
+                    .zIndex(6f)
+            )
+            if (isAudioMuxSession && audioMuxHudNotice == null && !audioMuxStatus.isNullOrBlank() && uiState.error == null &&
                 !postPlayRecommendationState.isVisible && !uiState.showLoadingOverlay && uiState.isBuffering
             ) {
                 com.nuvio.tv.audiomux.AudioMuxBufferingStatusBanner(
                     message = audioMuxStatus.orEmpty(),
+                    showSpinner = true,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .padding(top = 28.dp)
@@ -1976,12 +2064,13 @@ fun PlayerScreen(
                 title = uiState.title,
                 message = if (certificateQuestion != null) null else if (uiState.isEpisodeAutoPlaySearching) {
                     stringResource(R.string.stream_finding_source).takeIf { uiState.showPlayerLoadingStatus }
-                } else if (isAudioMuxSession && !audioMuxStatus.isNullOrBlank()) {
-                    audioMuxStatus
+                } else if (isAudioMuxSession) {
+                    audioMuxStatus?.takeIf { it.isNotBlank() }
+                        ?: com.nuvio.tv.audiomux.AudioMuxErrorTranslator.MSG_OPENING
                 } else {
                     uiState.loadingMessage.takeIf { uiState.showPlayerLoadingStatus || uiState.isTorrentStream }
                 },
-                sourceLine = if (!uiState.showPlayerLoadingSource || uiState.isEpisodeAutoPlaySearching) null else run {
+                sourceLine = if (isAudioMuxSession || !uiState.showPlayerLoadingSource || uiState.isEpisodeAutoPlaySearching) null else run {
                     val provider = resolveStreamProvider(
                         streamName = uiState.currentStreamName,
                         streamDescription = null,
@@ -1993,10 +2082,11 @@ fun PlayerScreen(
                         .joinToString(" \u00b7 ")
                         .takeIf { it.isNotBlank() }
                 },
-                filename = viewModel.currentFilename.takeIf {
+                filename = if (isAudioMuxSession) null else viewModel.currentFilename.takeIf {
                     uiState.showPlayerLoadingSource && !uiState.isEpisodeAutoPlaySearching
                 },
                 progress = uiState.loadingProgress.takeUnless { uiState.isEpisodeAutoPlaySearching || certificateQuestion != null },
+                showCompactThrobber = isAudioMuxSession,
                 modifier = Modifier
                     .fillMaxSize()
                     .zIndex(2f)
@@ -2255,7 +2345,13 @@ fun PlayerScreen(
                 val errorText = uiState.error!!
                 val plainError = remember(errorText, context) { plainPlayerError(context, errorText) }
                 val displayMessage = when {
-                    isAudioMuxSession && !audioMuxStatus.isNullOrBlank() -> audioMuxStatus!!
+                    isAudioMuxSession && !audioMuxStatus.isNullOrBlank() && (
+                        audioMuxStatus!!.contains("offline", ignoreCase = true) ||
+                        audioMuxStatus!!.contains("bloqueada", ignoreCase = true) ||
+                        audioMuxStatus!!.contains("várias fontes", ignoreCase = true) ||
+                        audioMuxStatus!!.contains("Recarregando", ignoreCase = true) ||
+                        audioMuxStatus!!.contains("Expirada", ignoreCase = true)
+                    ) -> audioMuxStatus!!
                     errorCard != null -> errorText
                     else -> plainError
                 }
@@ -2553,7 +2649,8 @@ fun PlayerScreen(
                     onShowEpisodesPanel = { viewModel.onEvent(PlayerEvent.OnShowEpisodesPanel) },
                     onShowChaptersPanel = { viewModel.onEvent(PlayerEvent.OnShowChaptersPanel) },
                     onShowSourcesPanel = { viewModel.onEvent(PlayerEvent.OnShowSourcesPanel) },
-                    onNextAudioMuxSource = if (isAudioMuxSession && !uiState.isLive) goToNextSourceInOrder else null,
+                    onNextAudioMuxSource = if (isAudioMuxSession && !uiState.isLive) requestNextSourceConfirm else null,
+                    onAudioMuxAutoSync = if (isAudioMuxSession && !uiState.isLive) triggerAudioMuxAutoSync else null,
                     onShowAudioDialog = { viewModel.onEvent(PlayerEvent.OnShowAudioOverlay) },
                     onShowSubtitleDialog = { viewModel.onEvent(PlayerEvent.OnShowSubtitleOverlay) },
                     onHoldSubtitles = holdSubtitles,
@@ -2834,7 +2931,9 @@ fun PlayerScreen(
                             },
                             onReload = { viewModel.onEvent(PlayerEvent.OnReloadSourceStreams) },
                             onStreamSelected = { viewModel.onEvent(PlayerEvent.OnSourceStreamSelected(it)) },
-                            onNextSource = if (!uiState.isLive) goToNextSourceInOrder else null,
+                            canonicalId = viewModel.controller.currentVideoId ?: viewModel.controller.contentId,
+                            contentType = uiState.contentType,
+                            serverUrl = com.nuvio.tv.audiomux.AudioMuxPlaybackBridge.activeOriginUrl().orEmpty(),
                             modifier = Modifier.align(Alignment.CenterEnd)
                         )
                     } else {
@@ -3879,6 +3978,7 @@ private fun PlayerControlsOverlay(
     onShowChaptersPanel: () -> Unit,
     onShowSourcesPanel: () -> Unit,
     onNextAudioMuxSource: (() -> Unit)? = null,
+    onAudioMuxAutoSync: (() -> Unit)? = null,
     onShowAudioDialog: () -> Unit,
     onShowSubtitleDialog: () -> Unit,
     onHoldSubtitles: () -> Unit,
@@ -3980,7 +4080,8 @@ private fun PlayerControlsOverlay(
                 more = onToggleMoreActions, external = onOpenInExternalPlayer, info = onShowStreamInfo,
                 stats = onTogglePlaybackStats, interaction = onResetHideTimer, hide = onHideControls,
                 discTitles = onShowDiscTitles,
-                nextSource = onNextAudioMuxSource
+                nextSource = onNextAudioMuxSource,
+                autoSync = onAudioMuxAutoSync
             ), reportCodeVisible, playerBadges, onTitleBlockChanged
         )
         return
@@ -4216,6 +4317,16 @@ private fun PlayerControlsOverlay(
                                 icon = Icons.Default.SkipNext,
                                 contentDescription = "Próxima fonte",
                                 onClick = onNextAudioMuxSource,
+                                downFocusRequester = progressBarFocusRequester,
+                                onUpKey = onHideControls,
+                                onFocused = onResetHideTimer
+                            )
+                        }
+                        if (onAudioMuxAutoSync != null) {
+                            ControlButton(
+                                icon = Icons.Default.Sync,
+                                contentDescription = "Auto-Sync",
+                                onClick = onAudioMuxAutoSync,
                                 downFocusRequester = progressBarFocusRequester,
                                 onUpKey = onHideControls,
                                 onFocused = onResetHideTimer
