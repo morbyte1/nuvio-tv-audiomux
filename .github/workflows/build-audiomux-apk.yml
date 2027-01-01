@@ -3,6 +3,14 @@ name: Build AudioMux TV APK
 on:
   workflow_dispatch:
     inputs:
+      build_type:
+        description: release (APK final assinado com R8) ou debug (mais rápido, sem R8)
+        required: false
+        type: choice
+        options:
+          - release
+          - debug
+        default: release
       include_usenet:
         description: Incluir motor Usenet on-device (aumenta tamanho do APK e tempo de build)
         required: false
@@ -26,7 +34,7 @@ concurrency:
 
 jobs:
   build-apk:
-    name: Build fullRelease APK (AudioMux TV)
+    name: Build full${{ inputs.build_type || 'release' }} APK (AudioMux TV)
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
@@ -36,6 +44,7 @@ jobs:
       KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
       KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
       KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      BUILD_TYPE: ${{ inputs.build_type || 'release' }}
       INCLUDE_USENET: ${{ inputs.include_usenet || false }}
       PUBLISH_RELEASE: ${{ inputs.publish_release || startsWith(github.ref, 'refs/tags/v') }}
 
@@ -90,29 +99,56 @@ jobs:
           echo "=== Recursos antes ==="
           nproc
           free -h
-          df -h /
+          swapon --show || true
+          df -h / /mnt 2>/dev/null || df -h /
 
-          avail_mb="$(df -Pm / | awk 'NR==2 {print $4}')"
-          if [[ "${avail_mb:-0}" -gt 10240 ]] && [[ ! -f /swapfile ]]; then
-            echo "Criando swap de 4 GB para evitar OOM no Kotlin/R8..."
-            (sudo fallocate -l 4G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile) || echo "::warning::Nao foi possivel ativar swap."
+          swap_created=""
+          mnt_avail_mb="$(df -Pm /mnt 2>/dev/null | awk 'NR==2 {print $4}' || echo 0)"
+          root_avail_mb="$(df -Pm / | awk 'NR==2 {print $4}' || echo 0)"
+          root_dev="$(df -P / | awk 'NR==2 {print $1}')"
+          mnt_dev="$(df -P /mnt 2>/dev/null | awk 'NR==2 {print $1}' || echo "")"
+
+          if [[ -n "${mnt_dev}" && "${mnt_dev}" != "${root_dev}" && "${mnt_avail_mb:-0}" -gt 10240 ]]; then
+            echo "Criando swap extra de 6 GB em /mnt/swapfile-audiomux..."
+            if sudo fallocate -l 6G /mnt/swapfile-audiomux && sudo chmod 600 /mnt/swapfile-audiomux && sudo mkswap /mnt/swapfile-audiomux && sudo swapon /mnt/swapfile-audiomux; then
+              swap_created="yes"
+            fi
+          fi
+          if [[ -z "${swap_created}" && "${root_avail_mb:-0}" -gt 10240 ]]; then
+            echo "Criando swap extra de 4 GB em /swapfile-audiomux..."
+            if sudo fallocate -l 4G /swapfile-audiomux && sudo chmod 600 /swapfile-audiomux && sudo mkswap /swapfile-audiomux && sudo swapon /swapfile-audiomux; then
+              swap_created="yes"
+            fi
+          fi
+          if [[ -z "${swap_created}" ]]; then
+            echo "::warning::Nao foi possivel criar swap extra; seguindo com o swap padrao do runner."
           fi
 
-          # Reduz heap do Gradle no runner privado (7 GB RAM) e evita segundo daemon Kotlin em paralelo.
+          # Usa -Xmx6144m (exigido pelo compileFullReleaseKotlin) em processo UNICO (in-process)
+          # sem abrir um Kotlin daemon separado, evitando tanto OOM de heap quanto morte do runner.
+          # kotlin.incremental=false reduz consumo de RAM e overhead em builds limpos de CI.
           # Alteracao somente no runner efemero, sem tocar no gradle.properties versionado.
-          sed -i -E '/^[[:space:]]*(org\.gradle\.jvmargs|kotlin\.compiler\.execution\.strategy|org\.gradle\.parallel)[[:space:]]*=/d' gradle.properties
+          sed -i -E '/^[[:space:]]*(org\.gradle\.jvmargs|kotlin\.compiler\.execution\.strategy|kotlin\.incremental|org\.gradle\.parallel|org\.gradle\.caching)[[:space:]]*=/d' gradle.properties
           {
-            echo "org.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8"
+            echo "org.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=1024m -XX:+UseParallelGC -Dfile.encoding=UTF-8"
             echo "kotlin.compiler.execution.strategy=in-process"
+            echo "kotlin.incremental=false"
             echo "org.gradle.parallel=false"
+            echo "org.gradle.caching=true"
           } >> gradle.properties
 
           echo "=== Recursos depois ==="
           free -h
+          swapon --show || true
 
-      - name: Compilar APKs fullRelease
+      - name: Compilar APKs full${{ inputs.build_type || 'release' }}
         run: |
-          gradle_args=(":app:assembleFullRelease" "--no-daemon" "--max-workers=2" "--stacktrace")
+          if [[ "${BUILD_TYPE}" == "debug" ]]; then
+            task=":app:assembleFullDebug"
+          else
+            task=":app:assembleFullRelease"
+          fi
+          gradle_args=("${task}" "--no-daemon" "--max-workers=2" "--console=plain" "--stacktrace")
           if [[ "${INCLUDE_USENET}" != "true" ]]; then
             gradle_args+=("-ParcBuiltInUsenet=false")
           fi
@@ -120,24 +156,26 @@ jobs:
 
       - name: Verificar bibliotecas nativas dos APKs
         run: |
-          python3 scripts/verify_native_apk.py app/build/outputs/apk/full/release/app-full-arm64-v8a-release.apk --abi arm64-v8a
-          python3 scripts/verify_native_apk.py app/build/outputs/apk/full/release/app-full-armeabi-v7a-release.apk --abi armeabi-v7a
-          ls -lh app/build/outputs/apk/full/release/*.apk
+          apk_dir="app/build/outputs/apk/full/${BUILD_TYPE}"
+          python3 scripts/verify_native_apk.py "${apk_dir}/app-full-arm64-v8a-${BUILD_TYPE}.apk" --abi arm64-v8a
+          python3 scripts/verify_native_apk.py "${apk_dir}/app-full-armeabi-v7a-${BUILD_TYPE}.apk" --abi armeabi-v7a
+          ls -lh "${apk_dir}"/*.apk
 
       - name: Enviar APKs como artefato (retenção curta)
         uses: actions/upload-artifact@v6
         with:
-          name: audiomux-tv-full-release-${{ github.run_number }}
-          path: app/build/outputs/apk/full/release/*.apk
+          name: audiomux-tv-full-${{ inputs.build_type || 'release' }}-${{ github.run_number }}
+          path: app/build/outputs/apk/full/${{ inputs.build_type || 'release' }}/*.apk
           if-no-files-found: error
           retention-days: 2
 
       - name: Publicar GitHub Release (opcional / tags v*)
         if: env.PUBLISH_RELEASE == 'true'
         run: |
-          mapfile -t release_apks < <(find app/build/outputs/apk/full/release -maxdepth 1 -type f -name '*.apk' -print | sort)
+          apk_dir="app/build/outputs/apk/full/${BUILD_TYPE}"
+          mapfile -t release_apks < <(find "${apk_dir}" -maxdepth 1 -type f -name '*.apk' -print | sort)
           if (( ${#release_apks[@]} == 0 )); then
-            echo "::error::Nenhum APK release encontrado."
+            echo "::error::Nenhum APK encontrado em ${apk_dir}."
             exit 1
           fi
 
@@ -146,11 +184,11 @@ jobs:
             release_title="AudioMux TV ${release_tag}"
           else
             release_tag="build-${GITHUB_RUN_NUMBER}"
-            release_title="AudioMux TV build #${GITHUB_RUN_NUMBER}"
+            release_title="AudioMux TV build #${GITHUB_RUN_NUMBER} (${BUILD_TYPE})"
           fi
 
           gh release create "${release_tag}" "${release_apks[@]}" \
             --target "${GITHUB_SHA}" \
             --title "${release_title}" \
-            --notes "Build automatico de \`${GITHUB_SHA::9}\` (include_usenet=${INCLUDE_USENET})." \
+            --notes "Build automatico de \`${GITHUB_SHA::9}\` (build_type=${BUILD_TYPE}, include_usenet=${INCLUDE_USENET})." \
             --prerelease
