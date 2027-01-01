@@ -231,11 +231,11 @@ android {
         buildConfigField("String", "PREMIUMIZE_CLIENT_ID", "\"${localProperties.getProperty("PREMIUMIZE_CLIENT_ID", "")}\"")
         buildConfigField("String", "SPONSOR_NAMES", buildConfigString(sponsorNames))
 
-        // AudioMux TV: auto-update do fork upstream desativado para evitar sobrescrever o APK.
+        // AudioMux TV: auto-update apontando exclusivamente para o proprio repositorio publico.
         buildConfigField("String", "GITHUB_OWNER", "\"morbyte1\"")
         buildConfigField("String", "GITHUB_REPO", "\"nuvio-tv-audiomux\"")
         buildConfigField("String", "GITHUB_REPO_NEW_NAME", "\"nuvio-tv-audiomux\"")
-        buildConfigField("boolean", "UPDATE_CHECK_ENABLED", "false")
+        buildConfigField("boolean", "UPDATE_CHECK_ENABLED", "true")
     }
 
     flavorDimensions += "distribution"
@@ -243,7 +243,7 @@ android {
         create("full") {
             dimension = "distribution"
             buildConfigField("boolean", "FEATURE_PLUGINS_ENABLED", "true")
-            buildConfigField("boolean", "FEATURE_IN_APP_UPDATES_ENABLED", "false")
+            buildConfigField("boolean", "FEATURE_IN_APP_UPDATES_ENABLED", "true")
             buildConfigField("boolean", "FEATURE_IN_APP_TRAILERS_ENABLED", "true")
             buildConfigField("boolean", "FEATURE_EXTERNAL_TRAILERS_ENABLED", "true")
             buildConfigField("boolean", "FEATURE_EXTERNAL_PLAYBACK_KEEP_ALIVE_ENABLED", "true")
@@ -344,9 +344,15 @@ android {
 
     splits {
         abi {
+            val requestedAbis = providers.gradleProperty("audiomuxAbis").orNull
+                ?.split(',')
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() }
+                ?.takeIf { it.isNotEmpty() }
+                ?: listOf("armeabi-v7a", "arm64-v8a")
             isEnable = !buildingAppBundle
             reset()
-            include("armeabi-v7a", "arm64-v8a")
+            include(*requestedAbis.toTypedArray())
             isUniversalApk = false
         }
     }

@@ -1015,6 +1015,7 @@ open class MainActivity : ComponentActivity() {
                     }
 
                     if (
+                        BuildConfig.SUPABASE_URL.isNotBlank() &&
                         hasSeenAuthQrOnFirstLaunch == false &&
                         authState !is AuthState.FullAccount &&
                         !onboardingCompletedThisSession

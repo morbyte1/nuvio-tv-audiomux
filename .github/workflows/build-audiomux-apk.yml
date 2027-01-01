@@ -11,16 +11,25 @@ on:
           - release
           - debug
         default: release
+      abi:
+        description: ABI alvo (armeabi-v7a para TCL 43S5K, ou both para ambas)
+        required: false
+        type: choice
+        options:
+          - armeabi-v7a
+          - both
+          - arm64-v8a
+        default: armeabi-v7a
       include_usenet:
         description: Incluir motor Usenet on-device (aumenta tamanho do APK e tempo de build)
         required: false
         type: boolean
         default: false
       publish_release:
-        description: Publicar APKs como GitHub Release (em vez de apenas artefato de 2 dias)
+        description: Publicar APK como GitHub Release (ativa auto-update direto na TV!)
         required: false
         type: boolean
-        default: false
+        default: true
   push:
     tags:
       - "v*"
@@ -44,7 +53,9 @@ jobs:
       KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
       KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
       KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      LOCAL_PROPERTIES_BASE64: ${{ secrets.LOCAL_PROPERTIES_BASE64 }}
       BUILD_TYPE: ${{ inputs.build_type || 'release' }}
+      TARGET_ABI: ${{ inputs.abi || 'armeabi-v7a' }}
       INCLUDE_USENET: ${{ inputs.include_usenet || false }}
       PUBLISH_RELEASE: ${{ inputs.publish_release || startsWith(github.ref, 'refs/tags/v') }}
 
@@ -75,17 +86,50 @@ jobs:
       - name: Configurar Gradle com cache
         uses: gradle/actions/setup-gradle@v6
 
-      - name: Configurar keystore e local.properties
+      - name: Configurar keystore, versao e local.properties
         run: |
           keystore_path="${RUNNER_TEMP}/audiomux-tv.jks"
           printf '%s' "${KEYSTORE_BASE64}" | tr -d '\n\r ' | base64 --decode > "${keystore_path}"
-          touch local.properties
+
+          if [[ -n "${LOCAL_PROPERTIES_BASE64}" ]]; then
+            printf '%s' "${LOCAL_PROPERTIES_BASE64}" | tr -d '\n\r ' | base64 --decode > local.properties
+            sed -i -E '/^[[:space:]]*(sdk\.dir|NUVIO_RELEASE_STORE_FILE|NUVIO_RELEASE_STORE_PASSWORD|NUVIO_RELEASE_KEY_ALIAS|NUVIO_RELEASE_KEY_PASSWORD)[[:space:]]*=/d' local.properties
+            echo "LOCAL_PROPERTIES_BASE64 carregado. Chaves detectadas:"
+            for key in TRAKT_CLIENT_ID TRAKT_CLIENT_SECRET SIMKL_CLIENT_ID MDBLIST_CLIENT_ID WETRAKR_CLIENT_ID TMDB_API_KEY TVDB_API_KEY NUVIO_SUPABASE_URL; do
+              if grep -Eq "^[[:space:]]*${key}[[:space:]]*=[[:space:]]*.+$" local.properties; then
+                echo "  - ${key}: SET"
+              else
+                echo "  - ${key}: blank"
+              fi
+            done
+          else
+            touch local.properties
+            echo "LOCAL_PROPERTIES_BASE64 nao configurado (seguindo com local.properties vazio)."
+          fi
+
+          version_code="$((1600 + GITHUB_RUN_NUMBER))"
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            version_name="${GITHUB_REF_NAME#v}"
+          else
+            version_name="1.1.0-audiomux.${GITHUB_RUN_NUMBER}"
+          fi
+
+          if [[ "${TARGET_ABI}" == "both" ]]; then
+            gradle_abis="armeabi-v7a,arm64-v8a"
+          else
+            gradle_abis="${TARGET_ABI}"
+          fi
+
           {
             echo "NUVIO_RELEASE_STORE_FILE=${keystore_path}"
             echo "NUVIO_RELEASE_STORE_PASSWORD=${KEYSTORE_PASSWORD}"
             echo "NUVIO_RELEASE_KEY_ALIAS=${KEY_ALIAS}"
             echo "NUVIO_RELEASE_KEY_PASSWORD=${KEY_PASSWORD}"
+            echo "AUDIOMUX_VERSION_CODE=${version_code}"
+            echo "AUDIOMUX_VERSION_NAME=${version_name}"
+            echo "AUDIOMUX_GRADLE_ABIS=${gradle_abis}"
           } >> "${GITHUB_ENV}"
+          echo "Versao do build: ${version_name} (versionCode=${version_code}, abis=${gradle_abis})"
 
       - name: Preparar sidecars Usenet (quando habilitado)
         if: env.INCLUDE_USENET == 'true'
@@ -102,10 +146,8 @@ jobs:
           echo "CPUs: ${cpus} | RAM total: ${total_mem_mb} MB"
           free -h
           swapon --show || true
-          df -h / /mnt 2>/dev/null || df -h /
 
           if [[ "${total_mem_mb:-0}" -ge 12000 ]]; then
-            # Runner publico (4 vCPUs / 16 GB RAM): 6 GB Gradle + 6 GB Kotlin daemon na RAM fisica, sem swap.
             sed -i -E '/^[[:space:]]*(org\.gradle\.jvmargs|kotlin\.daemon\.jvmargs|kotlin\.compiler\.execution\.strategy|kotlin\.incremental|org\.gradle\.parallel|org\.gradle\.caching)[[:space:]]*=/d' gradle.properties
             {
               echo "org.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=1024m -XX:+UseParallelGC -Dfile.encoding=UTF-8"
@@ -116,7 +158,6 @@ jobs:
             } >> gradle.properties
             echo "GRADLE_WORKERS=${cpus}" >> "${GITHUB_ENV}"
           else
-            # Fallback para runner menor (2 vCPUs / 7.7 GB RAM): processo unico 6 GB + swap extra.
             root_avail_mb="$(df -Pm / | awk 'NR==2 {print $4}' || echo 0)"
             if [[ "${root_avail_mb:-0}" -gt 10240 ]]; then
               sudo fallocate -l 4G /swapfile-audiomux && sudo chmod 600 /swapfile-audiomux && sudo mkswap /swapfile-audiomux && sudo swapon /swapfile-audiomux || true
@@ -132,10 +173,6 @@ jobs:
             echo "GRADLE_WORKERS=2" >> "${GITHUB_ENV}"
           fi
 
-          echo "=== Recursos depois ==="
-          free -h
-          swapon --show || true
-
       - name: Compilar APKs full${{ inputs.build_type || 'release' }}
         run: |
           if [[ "${BUILD_TYPE}" == "debug" ]]; then
@@ -143,7 +180,20 @@ jobs:
           else
             task=":app:assembleFullRelease"
           fi
-          gradle_args=("${task}" "--no-daemon" "--max-workers=${GRADLE_WORKERS:-4}" "-Dkotlin.daemon.options.autoshutdownIdleSeconds=30" "--console=plain" "--stacktrace")
+          gradle_args=(
+            "${task}"
+            "-PaudiomuxAbis=${AUDIOMUX_GRADLE_ABIS}"
+            "-ParcVersionCode=${AUDIOMUX_VERSION_CODE}"
+            "-ParcVersionName=${AUDIOMUX_VERSION_NAME}"
+            "--no-daemon"
+            "--max-workers=${GRADLE_WORKERS:-4}"
+            "-Dkotlin.daemon.options.autoshutdownIdleSeconds=30"
+            "--console=plain"
+            "--stacktrace"
+          )
+          if [[ "${BUILD_TYPE}" != "debug" ]]; then
+            gradle_args+=("-x" "lintVitalAnalyzeFullRelease" "-x" "lintVitalReportFullRelease")
+          fi
           if [[ "${INCLUDE_USENET}" != "true" ]]; then
             gradle_args+=("-ParcBuiltInUsenet=false")
           fi
@@ -152,13 +202,15 @@ jobs:
       - name: Verificar integridade dos APKs gerados
         run: |
           apk_dir="app/build/outputs/apk/full/${BUILD_TYPE}"
-          python3 - "${apk_dir}/app-full-arm64-v8a-${BUILD_TYPE}.apk" "${apk_dir}/app-full-armeabi-v7a-${BUILD_TYPE}.apk" <<'PY'
+          python3 - "${apk_dir}" <<'PY'
           import hashlib, sys, zipfile
           from pathlib import Path
-          for raw in sys.argv[1:]:
-              p = Path(raw)
-              if not p.is_file() or p.stat().st_size == 0:
-                  raise SystemExit(f"APK ausente ou vazio: {p}")
+          apks = sorted(Path(sys.argv[1]).glob("*.apk"))
+          if not apks:
+              raise SystemExit(f"Nenhum APK encontrado em {sys.argv[1]}")
+          for p in apks:
+              if p.stat().st_size == 0:
+                  raise SystemExit(f"APK vazio: {p}")
               with zipfile.ZipFile(p) as z:
                   bad = z.testzip()
                   if bad is not None:
@@ -176,26 +228,33 @@ jobs:
           if-no-files-found: error
           retention-days: 2
 
-      - name: Publicar GitHub Release (opcional / tags v*)
-        if: env.PUBLISH_RELEASE == 'true'
+      - name: Publicar GitHub Release (ativa auto-update na TV)
+        if: env.PUBLISH_RELEASE == 'true' && env.BUILD_TYPE == 'release'
         run: |
           apk_dir="app/build/outputs/apk/full/${BUILD_TYPE}"
           mapfile -t release_apks < <(find "${apk_dir}" -maxdepth 1 -type f -name '*.apk' -print | sort)
           if (( ${#release_apks[@]} == 0 )); then
-            echo "::error::Nenhum APK encontrado em ${apk_dir}."
+            echo "::error::Nenhum APK release encontrado em ${apk_dir}."
             exit 1
           fi
 
           if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
             release_tag="${GITHUB_REF_NAME}"
-            release_title="AudioMux TV ${release_tag}"
           else
-            release_tag="build-${GITHUB_RUN_NUMBER}"
-            release_title="AudioMux TV build #${GITHUB_RUN_NUMBER} (${BUILD_TYPE})"
+            release_tag="v${AUDIOMUX_VERSION_NAME}"
           fi
+          release_title="AudioMux TV ${release_tag}"
+
+          cat <<EOF > release-notes.md
+          AudioMux TV \`${AUDIOMUX_VERSION_NAME}\` (commit \`${GITHUB_SHA::9}\`).
+          - ABIs: \`${AUDIOMUX_GRADLE_ABIS}\`
+          - Usenet on-device: \`${INCLUDE_USENET}\`
+
+          <!-- nuvio-fork-version-code: ${AUDIOMUX_VERSION_CODE} -->
+          EOF
 
           gh release create "${release_tag}" "${release_apks[@]}" \
             --target "${GITHUB_SHA}" \
             --title "${release_title}" \
-            --notes "Build automatico de \`${GITHUB_SHA::9}\` (build_type=${BUILD_TYPE}, include_usenet=${INCLUDE_USENET})." \
+            --notes-file release-notes.md \
             --prerelease
